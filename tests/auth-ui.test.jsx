@@ -52,8 +52,22 @@ test('sign-up sends the category and shows the email confirmation state', async 
   await user.type(screen.getByLabelText('Confirm password'), 'long-enough-password');
   await user.selectOptions(screen.getByLabelText('Category'), 'Senior_Secondary_School');
   await user.click(screen.getByRole('button', { name: 'Create Account' }));
-  await waitFor(() => expect(auth.signUp).toHaveBeenCalledWith('ada@example.com', 'long-enough-password', 'Ada Student', 'Senior_Secondary_School'));
+  await waitFor(() => expect(auth.signUp).toHaveBeenCalledWith('ada@example.com', 'long-enough-password', 'Ada Student', 'Senior_Secondary_School', '/dashboard'));
   expect(screen.getByText(/Check for a confirmation link at/)).toBeTruthy();
+});
+
+test('paid signup directs the confirmation link to subscription choices', async () => {
+  const user = userEvent.setup();
+  render(<AuthPage />);
+  await user.click(screen.getByRole('button', { name: 'Sign Up' }));
+  await user.click(screen.getByRole('radio', { name: /Go straight to a paid plan/ }));
+  await user.type(screen.getByLabelText('Full name'), 'Ada Student');
+  await user.type(screen.getByLabelText('Email'), 'ada@example.com');
+  await user.type(screen.getByLabelText('Password'), 'long-enough-password');
+  await user.type(screen.getByLabelText('Confirm password'), 'long-enough-password');
+  await user.selectOptions(screen.getByLabelText('Category'), 'Senior_Secondary_School');
+  await user.click(screen.getByRole('button', { name: 'Create Account' }));
+  await waitFor(() => expect(auth.signUp).toHaveBeenCalledWith('ada@example.com', 'long-enough-password', 'Ada Student', 'Senior_Secondary_School', '/subscription'));
 });
 
 test('sign-in reports invalid credentials without redirecting', async () => {

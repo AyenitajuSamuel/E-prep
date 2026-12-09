@@ -1,6 +1,6 @@
 
 import React, { useEffect, useState, useMemo } from 'react';
-import { Quiz, QuizResult, StudyRecommendation, Question, Topic } from '../../types';
+import { Quiz, QuizResult, Analysis, Recommendation } from '../../types';
 import { getRecommendations, analyzeQuizResults } from '../../services/geminiService';
 import { getDriveFileId } from '../../helper/extractId';
 import Card from '../ui/Card';
@@ -27,54 +27,37 @@ interface QuizResultsProps {
 
 
 const QuizResults: React.FC<QuizResultsProps> = ({ quiz, result, onRestart, onNewQuiz }) => {
-    const [recommendations, setRecommendations] = useState<StudyRecommendation[]>([]);
-    const [resultAnalysis, setResultAnalysis] = useState<[]>([]);
+    const [recommendations, setRecommendations] = useState<Recommendation | null>(null);
+    const [resultAnalysis, setResultAnalysis] = useState<Analysis | null>(null);
      const [isLoadingAnalysis, setIsLoadingAnalysis] = useState(true);
       const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
     const fetchAnalysisAndRecs = async () => {
-        const incorrectAnswers = result.answers.filter(a => !a.isCorrect);
+        const incorrectAnswers = result.answers.filter(a => !a.isCorrect).flatMap((answer) => {
+          const question = quiz.questions.find((item) => item.id === answer.questionId);
+          if (!question) return [];
+          return [{
+            question: question.prompt,
+            correctAnswer: question.choices[question.answer] || 'Answer unavailable',
+            studentAnswer: question.choices[answer.answer] || 'Unanswered',
+            explanation: question.explanation,
+          }];
+        });
         setIsLoadingAnalysis(true);
-
-        const MAX_RETRIES = 10; // Or however many retries you want
-        let retries = 0;
-
-        const attemptFetch = async () => {
-            try {
-                const analysis = await analyzeQuizResults(incorrectAnswers);
-                const recs = await getRecommendations(analysis.weakTopics);
-                setRecommendations(recs);
-                setResultAnalysis(analysis);
-                console.log("Fetched analysis:", analysis);
-                console.log("Fetched recommendations:", recs);
-                return true; // Success
-            } catch (e: any) {
-                console.log(e, 'Error fetching analysis or recommendations');
-                return false; // Failure
-            }
-        };
-
-        while (retries < MAX_RETRIES) {
-            const success = await attemptFetch();
-            console.log(success, `Attempt ${retries + 1} of ${MAX_RETRIES}`);
-            if (success) {
-                console.log("exiting loop");
-                break; // Exit loop on success
-            }
-            retries++;
-            if (retries < MAX_RETRIES) {
-                console.log(`Retrying in 10 seconds... (Attempt ${retries + 1} of ${MAX_RETRIES})`);
-                await new Promise(resolve => setTimeout(resolve, 10000)); // Wait 10 seconds
-            }
+        try {
+          const analysis = await analyzeQuizResults(incorrectAnswers);
+          setResultAnalysis(analysis);
+          setRecommendations(await getRecommendations(analysis.weakTopics));
+        } catch (failure) {
+          setError(failure instanceof Error ? failure.message : 'Could not load study recommendations.');
+        } finally {
+          setIsLoadingAnalysis(false);
         }
-
-        setIsLoadingAnalysis(false);
-        console.log("Incorrect Answers:", incorrectAnswers);
     };
 
     fetchAnalysisAndRecs();
-}, [result]);
+}, [result, quiz]);
 
 
     return (
@@ -88,7 +71,7 @@ const QuizResults: React.FC<QuizResultsProps> = ({ quiz, result, onRestart, onNe
                     {result.score}%
                 </div>
                  <div className="flex justify-center gap-4 mt-8">
-                    <Button onClick={onRestart} variant="tertiary">Try Again</Button>
+                    <Button onClick={onRestart} variant="secondary">Try Again</Button>
                     <Button onClick={onNewQuiz}>Start New Quiz</Button>
                 </div>
             </Card>

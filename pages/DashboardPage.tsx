@@ -13,6 +13,7 @@ import InfiniteCarousel from '@/components/Carousel';
 import LineChart from '@/components/Linechart';
 import SchoolIcon from '@mui/icons-material/School';
 import Calendar from '@/components/Calendar';
+import { authApi } from '@/services/authApi';
 
 const StatCard: React.FC<{ value: string | number; label: string; icon: string }> = ({ value, label, icon }) => (
   <Card className="p-6 flex items-center justify-center gridBg mr-[10px] w-[170px] max-sm:w-[95vw] min-h-[208px]">
@@ -29,6 +30,7 @@ const StatCard: React.FC<{ value: string | number; label: string; icon: string }
 const DashboardPage = () => {
   const { user, signOut } = useAuth();
   const [profile, setProfile] = useState<any>(null);
+  const [membership, setMembership] = useState<{ active: boolean; paidActive: boolean; trialActive: boolean; trialEligible: boolean; trialEndsAt: string | null; paidUntil: string | null } | null>(null);
   const navigate = useNavigate();
   const [prevScores, setPrevScores] = useState<number[]>([])
   const [scoreColor, setScoreColor] = useState("")
@@ -54,6 +56,9 @@ const DashboardPage = () => {
 
     loadProfile();
     loadStats(); // Call loadStats here to ensure streak is updated on dashboard load
+    authApi<{ membership: { active: boolean; paidActive: boolean; trialActive: boolean; trialEligible: boolean; trialEndsAt: string | null; paidUntil: string | null } }>('/api/quiz/access')
+      .then(result => setMembership(result.membership))
+      .catch(() => setMembership(null));
   }, [user]);
 
   const loadProfile = async () => {
@@ -87,10 +92,10 @@ const DashboardPage = () => {
       .eq('completed', true)
       .order('created_at', { ascending: false }); // Order by most recent quiz
 
-    const scores = quizzes.map(item => item.score);
+    const scores = (quizzes || []).map(item => item.score);
     console.log(scores)
     console.log(quizzes, "quizzes")
-    setQuiz(quizzes)
+    setQuiz(quizzes || [])
     setPrevScores(scores)
     if (quizzes && quizzes.length > 0) {
       const totalScore = quizzes.reduce((sum, quiz) => sum + (quiz.score || 0), 0);
@@ -173,7 +178,7 @@ const DashboardPage = () => {
 
   const handleStartQuizClick = () => {
       navigate(
-        {to: '/quiz'})
+        {to: membership && !membership.active ? '/subscription' : '/quiz'})
   };
 
   const handleRoute = (quiz) => {
@@ -209,6 +214,8 @@ const DashboardPage = () => {
     <div className=' bg-[#02000D] w-[100vw] overflow-x-hidden'>
       <Sidebar screen={"dashboard"} />
       <div className="max-sm:pt-[90px] bg-gradient-to-b to-transparent via-transparent from-[#0055FF]/10 mx-auto lg:px-4 py-8 space-y-8 lg:pl-[17vw]">
+        {membership?.trialActive && !membership.paidActive && <div className="mx-4 rounded-lg border border-[#0055FF] bg-[#0055FF]/15 p-4 text-blue-100">Your free trial ends {new Date(membership.trialEndsAt!).toLocaleString()}. <Link to="/subscription" className="underline">View paid plans</Link></div>}
+        {membership && !membership.active && <div className="mx-4 rounded-lg border border-amber-500 bg-amber-900/20 p-4 text-amber-100">{membership.trialEligible ? 'Your free trial has ended.' : 'You chose direct paid signup.'} <Link to="/subscription" className="underline">Subscribe to start practicing</Link>.</div>}
         <div className=' w-full lg:px-[20px] flex items-center justify-between'>
           <div>
             <h1 className="text-[24px] font-bold text-white max-sm:mx-2">Welcome back, <span className=" max-sm:hidden text-white">
@@ -264,7 +271,7 @@ const DashboardPage = () => {
             <FadeInFromLeft>
               <div className="flex items-center justify-start mb-[10px]">
                 {/* <StatCard value={stats?.streak} label="Day Streak" icon="🔥" /> */}
-                <StatCard value={stats?.averageScore} label="Avg. Score" icon="🎯" />
+                {membership?.paidActive && <StatCard value={stats?.averageScore} label="Avg. Score" icon="🎯" />}
                 <StatCard value={stats?.badges?.length} label="Badges Earned" icon="🏆" />
                 <div className=' gridBg w-[322px] h-[208px] rounded-xl p-[20px]'>
                   <div className="text-4xl">🔥</div>
@@ -282,7 +289,7 @@ const DashboardPage = () => {
             <div className=' w-[100%] rounded-md flex flex-col items-center justify-center bg-gradient-to-b from-transparent via-transparent to-[#0055FF]/10 p-[10px]'>
               <h1 className=' w-full text-left text-[20px] text-white font-semibold'>Progress Chart</h1>
               <p className=' w-full text-left text-white/70'>Track your progress so far 💪🏾</p>
-              <LineChart dataPoints={prevScores} />
+              {membership?.paidActive ? <LineChart dataPoints={prevScores} /> : <p className="mt-4 text-sm text-blue-200">Progress analytics are included with paid access. <Link to="/subscription" className="underline">See plans</Link></p>}
             </div>
           </div>
 

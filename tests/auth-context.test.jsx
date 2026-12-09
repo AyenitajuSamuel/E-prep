@@ -41,11 +41,25 @@ test('registration stores the selected category in Supabase user metadata', asyn
     email: 'ada@example.com',
     password: 'long-enough-password',
     options: {
-      emailRedirectTo: `${window.location.origin}/auth`,
-      data: { full_name: 'Ada Student', category: 'Senior_Secondary_School' },
+      emailRedirectTo: `${window.location.origin}/auth?redirect=%2Fdashboard`,
+      data: { full_name: 'Ada Student', category: 'Senior_Secondary_School', signup_choice: 'trial' },
     },
   });
   expect(navigate).not.toHaveBeenCalled();
+});
+
+test('direct paid registration records the choice and returns to plans', async () => {
+  const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider });
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  await act(async () => {
+    await result.current.signUp('ada@example.com', 'long-enough-password', 'Ada Student', 'Senior_Secondary_School', '/subscription');
+  });
+  expect(authApi.signUp).toHaveBeenCalledWith(expect.objectContaining({
+    options: expect.objectContaining({
+      emailRedirectTo: `${window.location.origin}/auth?redirect=%2Fsubscription`,
+      data: expect.objectContaining({ signup_choice: 'paid' }),
+    }),
+  }));
 });
 
 test('password reset email returns to the new-password page', async () => {
