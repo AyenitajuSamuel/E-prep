@@ -45,16 +45,18 @@ const AuthPage: React.FC = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [category, setCategory] = useState('');
+  const [signupChoice, setSignupChoice] = useState<'trial' | 'paid'>(new URLSearchParams(window.location.search).get('redirect')?.startsWith('/subscription') ? 'paid' : 'trial');
   const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
   const isRedirecting = useRef(false);
+  const signupDestination = useRef<'/dashboard' | '/subscription' | null>(null);
   const { signUp, signIn, sendPasswordReset, user, loading } = useAuth();
 
   const goToDestination = useCallback(() => {
     if (isRedirecting.current) return;
     isRedirecting.current = true;
-    const requested = new URLSearchParams(window.location.search).get('redirect');
+    const requested = signupDestination.current || new URLSearchParams(window.location.search).get('redirect');
     window.location.replace(safeAuthRedirect(requested, window.location.origin));
   }, []);
 
@@ -101,8 +103,13 @@ const AuthPage: React.FC = () => {
     setErrors({});
     setFormError('');
     try {
-      const { error, session } = await signUp(parsed.data.email, parsed.data.password, parsed.data.fullName, parsed.data.category);
-      if (error) setFormError(error.message);
+      const destination = signupChoice === 'paid' ? '/subscription' : '/dashboard';
+      signupDestination.current = destination;
+      const { error, session } = await signUp(parsed.data.email, parsed.data.password, parsed.data.fullName, parsed.data.category, destination);
+      if (error) {
+        signupDestination.current = null;
+        setFormError(error.message);
+      }
       else if (session) goToDestination();
       else {
         setPassword('');
@@ -110,6 +117,7 @@ const AuthPage: React.FC = () => {
         setView('check-email');
       }
     } catch {
+      signupDestination.current = null;
       setFormError('Could not create your account. Check your connection and try again.');
     } finally {
       setIsLoading(false);
@@ -179,6 +187,17 @@ const AuthPage: React.FC = () => {
             </select>
             {errors.category && <p id="category-error" role="alert" className="mt-1 text-sm text-red-300">{errors.category}</p>}
           </div>
+          <fieldset className="space-y-2">
+            <legend className="mb-2 text-sm font-medium text-gray-200">How would you like to start?</legend>
+            <label className={`flex cursor-pointer gap-3 rounded-lg border p-3 text-sm ${signupChoice === 'trial' ? 'border-[#0055FF] bg-[#0055FF]/10' : 'border-gray-600'}`}>
+              <input type="radio" name="signup-choice" checked={signupChoice === 'trial'} onChange={() => setSignupChoice('trial')} disabled={isLoading} />
+              <span><strong className="block text-white">Start three-day free trial</strong>One subject per exam body, with unlimited practice in each chosen subject.</span>
+            </label>
+            <label className={`flex cursor-pointer gap-3 rounded-lg border p-3 text-sm ${signupChoice === 'paid' ? 'border-[#0055FF] bg-[#0055FF]/10' : 'border-gray-600'}`}>
+              <input type="radio" name="signup-choice" checked={signupChoice === 'paid'} onChange={() => setSignupChoice('paid')} disabled={isLoading} />
+              <span><strong className="block text-white">Go straight to a paid plan</strong>Choose an exam and monthly or yearly billing after confirming your email.</span>
+            </label>
+          </fieldset>
           <Button type="submit" className="w-full" isLoading={isLoading}>Create Account</Button>
         </form>}
 

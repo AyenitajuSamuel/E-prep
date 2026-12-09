@@ -51,6 +51,7 @@ test('post-login redirect stays on an allowed page and keeps quiz history search
   const origin = 'https://iwanpass.example';
   assert.equal(safeAuthRedirect('/quiz?quizId=123', origin), '/quiz?quizId=123');
   assert.equal(safeAuthRedirect('/settings', origin), '/settings');
+  assert.equal(safeAuthRedirect('/subscription', origin), '/subscription');
   assert.equal(safeAuthRedirect('https://attacker.example', origin), '/dashboard');
   assert.equal(safeAuthRedirect('//attacker.example', origin), '/dashboard');
   assert.equal(safeAuthRedirect('/unknown', origin), '/dashboard');
