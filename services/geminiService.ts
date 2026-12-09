@@ -5,10 +5,39 @@ import { Question, StudyRecommendation, Topic, Recommendation, Analysis, } from 
 const API_KEY = import.meta.env.VITE_MY_API_KEY;
 
 if (!API_KEY) {
-  console.warn("Gemini API key not found. Using mock data. Please set the API_KEY environment variable.");
+  console.warn("Gemini API key not found. AI quiz generation will use mock data. Set VITE_MY_API_KEY to enable Gemini.");
 }
 
-const ai = new GoogleGenAI({ apiKey: API_KEY! });
+const ai = API_KEY ? new GoogleGenAI({ apiKey: API_KEY }) : null;
+
+export type TutorTurn = {
+    role: "user" | "assistant";
+    content: string;
+};
+
+export const generateTutorResponse = async (conversation: TutorTurn[]): Promise<string> => {
+    if (!API_KEY) {
+        throw new Error("The AI tutor is not configured yet. Add VITE_MY_API_KEY to your environment and restart the app.");
+    }
+
+    const recentConversation = conversation.slice(-16).map(({ role, content }) =>
+        `${role === "user" ? "Student" : "Tutor"}: ${content}`
+    ).join("\n\n");
+    const prompt = `You are the iWanPass AI tutor, a patient and encouraging exam-preparation tutor. Help secondary-school students understand concepts clearly, show reasoning in small steps, and use examples when helpful. Keep answers focused and readable. If a question is ambiguous, ask one short clarifying question. Never invent exam facts or claim certainty when unsure.\n\nConversation so far:\n${recentConversation}\n\nTutor:`;
+
+    try {
+        const response = await ai!.models.generateContent({
+            model: "gemini-2.5-flash",
+            contents: prompt,
+        });
+        const answer = response.text?.trim();
+        if (!answer) throw new Error("The tutor returned an empty response.");
+        return answer;
+    } catch (error) {
+        console.error("Error getting AI tutor response:", error);
+        throw new Error("The tutor could not respond just now. Please try again.");
+    }
+};
 
 const questionSchema = {
     type: Type.ARRAY,
@@ -71,7 +100,7 @@ Return ONLY valid JSON:
 ]
 `
 
-        const response = await ai.models.generateContent({
+        const response = await ai!.models.generateContent({
             model: 'gemini-2.5-flash', // Consider 'gemini-1.5-flash' or 'gemini-1.5-pro' for larger text inputs
             contents: prompt,
             config: {
@@ -112,7 +141,7 @@ export const generateQuizQuestionsFromTopic = async (topic: Topic, numQuestions:
     try {
         const prompt = `Generate ${numQuestions} multiple-choice questions for an exam on the topic "${topic.name}". The questions should be high-school level difficulty. Ensure there are 4 choices for each question.`;
         
-        const response = await ai.models.generateContent({
+        const response = await ai!.models.generateContent({
             model: 'gemini-2.5-flash',
             contents: prompt,
             config: {
@@ -200,12 +229,12 @@ export const analyzeQuizResults = async (incorrectAnswers: { question: Question;
     Provide a constructive summary of their performance.
     
     Incorrectly answered questions:
-    // ${incorrectAnswers.map(item => `- Question: "${item.question}"\n  - Correct Answer: "${item?.isCorrect}"\n - Student's Answer: "${item?.answer}"\n - Explanation: "${item?.explanation}"`).join('\n')}
+    ${incorrectAnswers.map(item => `- Question: "${item.question.prompt}"\n  - Student's Answer: "${item.userAnswerIndex >= 0 ? item.question.choices[item.userAnswerIndex] : 'Not answered'}"\n  - Correct Answer: "${item.question.choices[item.question.answer]}"\n  - Explanation: "${item.question.explanation}"`).join('\n')}
     
     Based on this, what are the key weak topics? Provide a summary to help the student improve. Return a JSON object.`;
 
     try {
-        const response = await ai.models.generateContent({
+        const response = await ai!.models.generateContent({
             model: "gemini-2.5-flash",
             contents: prompt,
             config: {
@@ -268,7 +297,7 @@ export const getRecommendations = async (weakTopics: string[]): Promise<Recommen
     Return a JSON object.`;
 
     try {
-        const response = await ai.models.generateContent({
+        const response = await ai!.models.generateContent({
             model: "gemini-2.5-flash",
             contents: prompt,
             config: {

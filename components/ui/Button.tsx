@@ -3,7 +3,7 @@ import React, { ReactNode } from 'react';
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   children: ReactNode;
-  variant?: 'primary' | 'secondary';
+  variant?: 'primary' | 'secondary' | 'tertiary' | 'dash';
   isLoading?: boolean;
 }
 
@@ -15,17 +15,17 @@ const Button: React.FC<ButtonProps> = ({
   ...props
 }) => {
   const baseClasses =
-    'px-6 py-3 font-semibold rounded-lg transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2';
+    'min-h-11 px-5 py-2.5 font-semibold rounded-xl transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2';
 
   const variantClasses = {
     primary:
-      'bg-[#0055FF] text-white shadow-glow-primary hover:bg-[#0055FF]/60 transition-all duration-500',
+      'bg-[#2E69BF] text-white shadow-sm hover:bg-[#1E4E90] focus:outline-none focus:ring-2 focus:ring-[#AFC4FF]',
     secondary:
-      'bg-brand-surface border border-brand-border text-gray-200 hover:bg-white/10 hover:border-white/20 focus:ring-gray-400',
+      'bg-white border border-[#E2EAF5] text-[#172947] hover:bg-[#F4F7FC] hover:border-[#AFC4FF] focus:ring-[#EAF2FC]',
       tertiary:
-      'bg-[#D8E9FB] text-[#3A90EC]',
+      'bg-[#EAF2FC] text-[#1E4E90] hover:bg-[#DCEBFA]',
       dash:
-      "bg-white text-black"
+      'bg-white text-[#172947] border border-[#E2EAF5]'
   };
 
   return (

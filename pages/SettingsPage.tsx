@@ -1,146 +1,59 @@
-import Sidebar from '@/components/Sidebar'
-import LockOutlineIcon from '@mui/icons-material/LockOutline';
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate } from '@tanstack/react-router';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
-import { useAuth } from '../contexts/AuthContext';
-import React, { useState, useEffect } from 'react';
-// import { useNavigate } from 'react-router-dom';
-import { useNavigate } from '@tanstack/react-router';
-import { supabase } from '@/integrations/supabase/client';
-import CreateIcon from '@mui/icons-material/Create';
+import LockOutlineIcon from '@mui/icons-material/LockOutline';
 import LogoutIcon from '@mui/icons-material/Logout';
-import { FadeInFromBottom } from '@/components/FadeInFromBottom';
+import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined';
+import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/integrations/supabase/client';
 
 const SettingsPage = () => {
-    const { user, signOut } = useAuth();
-    const navigate = useNavigate();
-    const [profile, setProfile] = useState<any>(null);
-    // const loadStats = async () => {
-    //     if (!user) return;
+  const { user, signOut } = useAuth();
+  const navigate = useNavigate();
+  const [profile, setProfile] = useState<any>(null);
 
-    //     // Load quiz statistics
-    //     const { data: quizzes } = await supabase
-    //       .from('quizzes')
-    //       .select('score, completed')
-    //       .eq('user_id', user.id)
-    //       .eq('completed', true);
+  useEffect(() => {
+    if (!user) {
+      navigate({ to: '/auth' });
+      return;
+    }
+    supabase.from('profiles').select('*').eq('id', user.id).maybeSingle().then(({ data }) => setProfile(data ?? null));
+  }, [user, navigate]);
 
-    //     if (quizzes && quizzes.length > 0) {
-    //       const totalScore = quizzes.reduce((sum, quiz) => sum + (quiz.score || 0), 0);
-    //       setStats(prev => ({
-    //         ...prev,
-    //         totalQuizzes: quizzes.length,
-    //         averageScore: Math.round(totalScore / quizzes.length)
-    //       }));
-    //     }
-    //   };
+  return (
+    <div className="ui-page settings-page flex flex-col">
+      <main className="study-main flex flex-1 flex-col px-4 pb-8 pt-6 sm:px-7 lg:px-8 lg:pt-8">
+        <div className="mx-auto w-full max-w-[1120px]">
+          <h1 className="mt-1 text-[30px] font-semibold leading-tight tracking-[-.035em] sm:text-[36px]">Settings</h1>
+          <p className="mt-1 text-[16px] text-[#60718B]">Manage your profile and study preferences.</p>
 
-    const handleLogout = async () => {
-        await signOut(); // Call signOut from context
-        // No need to navigate here, the PrivateRoute will handle redirection if user becomes null
-    };
+          <section className="ui-panel settings-account-card mt-6 flex items-center gap-4 p-5 sm:px-7 sm:py-6">
+            <div className="settings-account-avatar flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#EAF2FC] text-[#2E69BF]"><SchoolOutlinedIcon fontSize="small" /></div>
+            <div className="min-w-0"><h2 className="text-[16px] font-semibold">{profile?.full_name || user?.user_metadata?.full_name || 'Learner'}</h2><p className="mt-1 truncate text-[14px] text-[#60718B]">{user?.email}</p></div>
+            <span className="settings-account-badge ml-auto hidden bg-[#EAF2FC] px-4 py-2 text-[13px] font-medium text-[#1E4E90] sm:inline-flex">Student account</span>
+          </section>
 
-    useEffect(() => {
-        if (!user) {
-            navigate({to:'/auth'});
-            return;
-        }
+          <p className="settings-section-label mb-2 mt-6 text-[12px] font-bold uppercase tracking-[.08em] text-[#60718B]">Account &amp; access</p>
+          <section className="ui-panel settings-access-list overflow-hidden">
+            <Link to="/subscription" className="settings-access-link settings-access-link--exam flex min-h-[76px] items-center justify-between gap-4 px-4 py-3.5 transition hover:bg-[#F7FAFF] sm:px-6">
+              <span className="flex items-center gap-3"><span className="settings-access-icon settings-access-icon--exam flex h-8 w-8 items-center justify-center rounded-xl bg-[#EAF2FC] text-[#2E69BF]"><SchoolOutlinedIcon sx={{ fontSize: 15 }} /></span><span><span className="block text-[15px] font-semibold">Exam access</span><span className="mt-0.5 block text-[13px] text-[#60718B]">Manage your plans and access</span></span></span><ChevronRightIcon sx={{ fontSize: 17 }} className="settings-access-chevron settings-access-chevron--exam text-[#2E69BF]" />
+            </Link>
+            <div className="mx-4 border-t border-[#E2EAF5] sm:mx-6" />
+            <Link to="/reset-password" className="settings-access-link settings-access-link--security flex min-h-[76px] items-center justify-between gap-4 px-4 py-3.5 transition hover:bg-[#F7FAFF] sm:px-6">
+              <span className="flex items-center gap-3"><span className="settings-access-icon settings-access-icon--security flex h-8 w-8 items-center justify-center rounded-xl bg-[#EAF2FC] text-[#2E69BF]"><LockOutlineIcon sx={{ fontSize: 15 }} /></span><span><span className="block text-[15px] font-semibold">Password and security</span><span className="mt-0.5 block text-[13px] text-[#60718B]">Update your account password</span></span></span><ChevronRightIcon sx={{ fontSize: 17 }} className="settings-access-chevron settings-access-chevron--security text-[#2E69BF]" />
+            </Link>
+          </section>
 
-        loadProfile();
-        // loadStats();
-    }, [user]);
-
-    const loadProfile = async () => {
-        if (!user) return;
-
-        const { data } = await supabase
-            .from('profiles')
-            .select('*')
-            .eq('id', user.id)
-            .single();
-
-        if (data) {
-            setProfile(data);
-            //   setStats(prev => ({
-            //     ...prev,
-            //     streak: data.streak_days || 0,
-            //     badges: Array.isArray(data.badges) ? data.badges : []
-            //   }));
-        }
-    };
-    return (
-        <div className=' w-[100dvw] min-h-[100vh] bg-[#02000D]'>
-            <Sidebar screen={"settings"} />
-            <div className="max-sm:pt-[90px] bg-gradient-to-b to-transparent via-transparent from-[#0055FF]/10 mx-auto lg:px-4 py-10 space-y-8 lg:pl-[15vw] flex items-center justify-center">
-                <div className=' w-[80%]'>
-                    <FadeInFromBottom>
-                        <div className=' w-[100%]'>
-                            <h1 className=' font-extrabold text-white text-4xl mb-[20px]'>Your Profile</h1>
-
-                            <div className="bg-[#35333D] p-8 rounded-lg shadow-sm gridBg">
-                                <div className="flex flex-col items-center text-center pb-8 border-b border-slate-200 ">
-                                    <div className="relative mb-4">
-                                        <img alt="User avatar" className="w-32 h-32 rounded-full object-cover border-4 border-white shadow-md" src="https://lh3.googleusercontent.com/aida-public/AB6AXuB1Tx8Qt1LA-1QYYP09-gGRjtwh0YeVNCugVpTnm2gWylRp8XX00gVaOw6DarT5JGTdI5K7JU3M_9b3EGH4Uoe5Dpz17p76g0PlaGUl0Ca-QqmIXGONxI1JbD2e0hY_bMC15dF3pwJH0eFa1vhKlSdEwSCAmTbD3TXzLH-Wwx8XFhXzHJ-cpOSsWDizIBV0xCd1FevfgMiG-fbcjm9Fh_5MoSnXA_2Yuop1cxXkT_aSJJ9w4NOdmsqin0sWMTJZQZHQbNHLWK_o9e8" />
-                                        <button className="absolute bottom-1 right-1 bg-blue-400 text-white w-8 h-8 rounded-full flex items-center justify-center hover:bg-blue-600 transition-colors shadow-sm">
-                                            <CreateIcon />
-                                        </button>
-                                    </div>
-                                    <h3 className="text-2xl font-bold text-white">{profile?.full_name}</h3>
-                                    <p className="text-white">10th Grade</p>
-                                    <p className="text-white">{profile?.email}</p>
-                                </div>
-                                <div className="pt-8 space-y-4">
-                                    {/* <div className="flex items-center justify-between p-4 rounded-lg hover:bg-slate-50 transition-colors">
-                                <div className="flex items-center gap-4">
-                                    <span className="material-symbols-outlined text-slate-500">dark_mode</span>
-                                    <span className="text-slate-700 font-medium">Dark Mode</span>
-                                </div>
-                                <label className="relative inline-flex items-center cursor-pointer">
-                                    <input className="sr-only peer" type="checkbox" value="" />
-                                    <div className="w-11 h-6 bg-slate-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-slate-600 peer-checked:bg-primary"></div>
-                                </label>
-                            </div> */}
-                                    <a className="flex items-center justify-between p-4 rounded-lg hover:bg-slate-50 text-white hover:text-[#0055FF] transition-colors mb-[10px]" href="#">
-                                        <div className="flex items-center gap-4">
-                                            <LockOutlineIcon />
-                                            <span className=" font-medium">Change Password</span>
-                                        </div>
-                                        <ChevronRightIcon className=' text-slate-500' />
-                                    </a>
-                                    <a className="flex items-center justify-between p-4 rounded-lg hover:bg-slate-50 text-white hover:text-[#0055FF] transition-colors mb-[10px]" href="#">
-                                        <div className="flex items-center gap-4">
-                                            <HelpOutlineIcon className='' />
-                                            <span className=" font-medium">Help &amp; Support</span>
-                                        </div>
-                                        <ChevronRightIcon className=' text-slate-500' />
-                                    </a>
-                                    <button onClick={handleLogout} className="w-full flex items-center justify-between p-4 rounded-lg hover:bg-slate-50 transition-colors mb-[10px]">
-                                        <div className=' flex items-center justify-start px-[10px] text-md text-black text-red-500 py-2 w-full'><LogoutIcon fontSize='small' className=' text-red-500 mr-[5px]' /> Logout</div>
-
-                                    </button>
-                                    {/* <a className="flex items-center justify-between p-4 rounded-lg hover:bg-slate-50 transition-colors" href="#">
-                                <div className="flex items-center gap-4">
-                                    <span className="material-symbols-outlined text-slate-500">language</span>
-                                    <span className="text-slate-700 font-medium">Language</span>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <span className="text-slate-500">English</span>
-                                    <span className="material-symbols-outlined text-slate-400">chevron_right</span>
-                                </div>
-                            </a> */}
-                                    {/* <a className="flex items-center justify-between p-4 rounded-lg hover:bg-slate-50 transition-colors" href="#" />
-                            <div className="flex items-center gap-4">
-                                <HelpOutlineIcon className='text-black' />
-                                <span className="text-slate-700 font-medium">Help &amp; Support</span>
-                            </div> */}
-                                </div>
-                            </div>
-                        </div>
-                    </FadeInFromBottom>
-                </div>
-            </div>
+          <button onClick={() => void signOut()} className="settings-logout mt-3 flex min-h-[76px] w-full items-center justify-between gap-4 rounded-2xl border border-[#F1DEDA] bg-[#FFF8F7] px-4 py-3.5 text-left transition hover:bg-[#FDF1EF] sm:px-6">
+            <span className="flex items-center gap-3"><span className="flex h-8 w-8 items-center justify-center text-[#B64235]"><LogoutIcon sx={{ fontSize: 16 }} /></span><span><span className="block text-[15px] font-semibold text-[#B64235]">Log out</span><span className="mt-0.5 block text-[13px] text-[#60718B]">Sign out of this account</span></span></span><ChevronRightIcon sx={{ fontSize: 17 }} className="text-[#B64235]" />
+          </button>
         </div>
-    )
-}
+        <footer className="mx-auto mt-auto flex w-full max-w-[1120px] items-center justify-between border-t border-[#E2EAF5] pt-5 text-[13px] text-[#60718B]">
+          <span>Study with purpose.</span><span className="hidden sm:inline">iWanPass · Your study space</span>
+        </footer>
+      </main>
+    </div>
+  );
+};
 
-export default SettingsPage
+export default SettingsPage;

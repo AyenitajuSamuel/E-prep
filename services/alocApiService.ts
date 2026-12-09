@@ -1,3 +1,5 @@
+import { supabase } from '../integrations/supabase/client';
+
 export interface AlocQuestionOption {
   id: string; // e.g., "option_a"
   value: string; // The actual option text
@@ -35,29 +37,13 @@ export async function fetchAlocQuestions({
   subject, 
   year, 
   type 
-}: FetchQuestionsParams): Promise<AlocQuestion[]> {
-  const url = `https://past-questions-api.onrender.com/api/questions?examYear=${year}&examType=${type}&subject=${subject}`
-  const bearerToken = import.meta.env.VITE_PUBLIC_BEARER_TOKEN;
+}: FetchQuestionsParams): Promise<AlocApiResponse> {
   try {
-    const response = await fetch(url, {
-      headers: {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${bearerToken}`,
-      },
+    const { data, error } = await supabase.functions.invoke('fetch-past-questions', {
+      body: { subject, year, examType: type },
     });
-
-    if (!response) {
-      throw new Error(`Network response was not ok: ${response}`);
-    }
-
-    const result: AlocApiResponse = await response.json();
-    console.log(result)
-    if (result) {
-      return result;
-    } else {
-      throw new Error(`API returned an error: ${result.message}`);
-    }
+    if (error) throw error;
+    return data as AlocApiResponse;
   } catch (error) {
     console.error('Error fetching Aloc questions:', error);
     // You might want to throw a more specific error or return an empty array

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="620" height="470" viewBox="0 0 620 470" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">A learner prepares for an exam</title>
+  <desc id="desc">A student leans over an open workbook, marking a page with a pencil.</desc>
+  <g stroke="#151313" stroke-linecap="round" stroke-linejoin="round">
+    <ellipse cx="318" cy="230" rx="242" ry="184" fill="#F0EFE9" stroke="none"/>
+    <circle cx="429" cy="128" r="72" fill="#FFCC42" stroke="none"/>
+    <path d="m146 108 7 17 19 2-15 11 5 19-16-11-16 11 5-19-15-11 19-2 7-17Z" fill="#FF5734" stroke-width="4"/>
+    <path d="m514 229 5 12 13 1-10 8 4 12-12-7-11 7 4-12-10-8 13-1 4-12Z" fill="#BE94F5" stroke-width="3.5"/>
+    <circle cx="113" cy="227" r="6" fill="#BE94F5" stroke-width="3"/>
+    <circle cx="503" cy="77" r="5" fill="#FF5734" stroke-width="3"/>
+
+    <!-- Learner, drawn behind the desk -->
+    <path d="M344 118c0-31 22-54 51-54 30 0 51 21 51 51 0 21-11 37-31 46l-1 23-46 2-2-22c-14-10-22-26-22-46Z" fill="#F7F7F5" stroke-width="5"/>
+    <path d="M340 115c2-34 25-59 58-59 28 0 48 18 52 45-12-9-24-12-36-9-15 3-25 17-43 21-11 3-21 4-31 2Z" fill="#151313" stroke-width="4"/>
+    <path d="M365 121c3 2 6 2 9 0m19-1c3 2 6 2 9 0m-26 16c7 7 16 7 23 0" stroke-width="3.5"/>
+    <path d="M353 183c-27 4-46 20-56 47l-17 51c27 14 57 20 89 18 33-2 61-12 84-31l-18-50c-9-23-26-35-51-37l-31 2Z" fill="#BE94F5" stroke-width="5"/>
+
+    <!-- Sleeves and hands meet the book deliberately -->
+    <path d="M318 193c-19 8-37 24-55 45l-28 32c-6 7-3 16 4 20 7 4 14 0 19-6l40-39 29-15-9-37Z" fill="#F7F7F5" stroke-width="5"/>
+    <path d="M320 193c-12 8-22 20-30 34l-19 32 23 13 34-42 15-29-23-8Z" fill="#FFCC42" stroke-width="4"/>
+    <path d="M433 196c16 10 29 25 39 45l13 27c4 8 0 16-8 18-7 2-12-2-16-9l-28-40-23-16 23-25Z" fill="#F7F7F5" stroke-width="5"/>
+    <path d="M433 196c10 9 18 21 24 36l12 26-24 10-23-43-10-22 21-7Z" fill="#FFCC42" stroke-width="4"/>
+
+    <!-- Desk and workbook -->
+    <path d="M193 320h360l-19 23H174l19-23Z" fill="#FFCC42" stroke-width="5"/>
+    <path d="M188 343h341v91H188v-91Z" fill="#F7F7F5" stroke-width="5"/>
+    <path d="M209 434v23m300-23v23" stroke-width="5"/>
+    <path d="M231 457h-36m329 0h-36" stroke-width="5"/>
+    <path d="M235 270c38-14 78-12 119 10v57c-41-22-81-24-119-10v-57Z" fill="#F7F7F5" stroke-width="5"/>
+    <path d="M354 280c39-22 80-24 123-10v57c-43-14-84-12-123 10v-57Z" fill="#BE94F5" stroke-width="5"/>
+    <path d="M354 280v57" stroke-width="4"/>
+    <path d="M256 290c27-8 53-7 79 2m-79 16c25-7 49-6 72 2m-71 15c17-3 34-2 50 3" stroke="#BFAFD0" stroke-width="4"/>
+    <path d="M376 293c27-10 55-13 84-10m-84 26c24-8 49-11 75-9m-75 25c17-4 35-6 53-5" stroke="#F7F7F5" stroke-width="4"/>
+    <path d="m279 277 52-79 13 9-52 79-23 12 10-21Z" fill="#FF5734" stroke-width="4.5"/>
+    <path d="m331 198 9-13 14 10-10 12" fill="#FFCC42" stroke-width="4"/>
+    <path d="m269 298 23-12-13-9-10 21Z" fill="#151313" stroke="none"/>
+    <path d="M273 260c6-5 11-7 16-7l10 7-6 10-12-3-8 5-7-5 7-7Z" fill="#F7F7F5" stroke-width="3.5"/>
+    <path d="M459 275c-4-5-9-8-14-8l-10 6 4 9 12-2 7 6 8-4-7-7Z" fill="#F7F7F5" stroke-width="3.5"/>
+    <path d="M232 372h91m-90 16h70m122-16h68m-68 16h45" stroke="#E2DFF1" stroke-width="4"/>
+  </g>
+</svg>

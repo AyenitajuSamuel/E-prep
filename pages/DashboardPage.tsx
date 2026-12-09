@@ -1,382 +1,206 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate, Link } from '@tanstack/react-router';
-// import { useNavigate } from 'react-router-dom';
-import Card from '../components/ui/Card';
-import Button from '../components/ui/Button';
-import { useAuth } from '../contexts/AuthContext';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { motion, AnimatePresence } from 'framer-motion';
+import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
+import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded';
+import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
-import Sidebar from '@/components/Sidebar';
-import Typewriter from '@/components/Typewriter';
-import { FadeInFromLeft } from '@/components/FadeInFromLeft';
-import { FadeInFromBottom } from '@/components/FadeInFromBottom';
-import InfiniteCarousel from '@/components/Carousel';
-import LineChart from '@/components/Linechart';
-import SchoolIcon from '@mui/icons-material/School';
-import Calendar from '@/components/Calendar';
+import ExamLogo, { examOptions } from '@/components/ExamLogo';
 
-const StatCard: React.FC<{ value: string | number; label: string; icon: string }> = ({ value, label, icon }) => (
-  <Card className="p-6 flex items-center justify-center gridBg mr-[10px] w-[170px] max-sm:w-[95vw] min-h-[208px]">
-    <div className="flex flex-col justify-between items-center gap-4 h-full">
-      <div className="text-4xl">{icon}</div>
-      <div>
-        <p className="text-[14px] text-[#666666]">{label}</p>
-        <p className="text-[24px] font-semibold text-white text-center">{value}</p>
-      </div>
-    </div>
-  </Card>
-);
+type QuizRow = { id: string; score: number | null; created_at: string; subject: string | null; exam?: string | null };
+const EXAMS = ['Common Entrance', 'JAMB', 'WAEC', 'NECO', 'Junior WAEC', 'Post-UTME'];
+const SUBJECTS = ['Mathematics', 'English', 'Biology', 'Chemistry', 'Physics', 'Economics', 'Government', 'Literature', 'Further Maths', 'Geography'];
 
 const DashboardPage = () => {
-  const { user, signOut } = useAuth();
-  const [profile, setProfile] = useState<any>(null);
+  const { user } = useAuth();
   const navigate = useNavigate();
-  const [prevScores, setPrevScores] = useState<number[]>([])
-  const [scoreColor, setScoreColor] = useState("")
-  const [prevQuiz, setQuiz] = useState<{
-    id: string;
-    score: number;
-    completed: boolean;
-    created_at: string;
-    subject: string;
-  }[]>([]);
-  const [stats, setStats] = useState({
-    totalQuizzes: 0,
-    averageScore: 0,
-    streak: 0,
-    badges: []
-  });
+  const [profile, setProfile] = useState<any>(null);
+  const [quizzes, setQuizzes] = useState<QuizRow[]>([]);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [step, setStep] = useState(0);
+  const [exam, setExam] = useState('');
+  const [subjects, setSubjects] = useState<string[]>([]);
+  const [targetScore, setTargetScore] = useState(80);
+  const [saving, setSaving] = useState(false);
+  const [onboardingError, setOnboardingError] = useState('');
 
   useEffect(() => {
     if (!user) {
-      navigate({to:'/auth'});
+      navigate({ to: '/auth' });
       return;
     }
+    setOnboardingOpen(user.user_metadata?.onboarding_completed === false);
+    setExam(user.user_metadata?.preferred_exam ?? '');
+    setSubjects(Array.isArray(user.user_metadata?.preferred_subjects) ? user.user_metadata.preferred_subjects : []);
+    const savedTargetScore = Number(user.user_metadata?.target_score ?? 80);
+    setTargetScore(Number.isFinite(savedTargetScore) ? Math.min(100, Math.max(60, savedTargetScore)) : 80);
 
-    loadProfile();
-    loadStats(); // Call loadStats here to ensure streak is updated on dashboard load
-  }, [user]);
+    let active = true;
+    const load = async () => {
+      const [profileResult, quizResult] = await Promise.all([
+        supabase.from('profiles').select('*').eq('id', user.id).maybeSingle(),
+        supabase.from('quizzes').select('id, score, created_at, subject, exam').eq('user_id', user.id).eq('completed', true).order('created_at', { ascending: false }).limit(8),
+      ]);
+      if (!active) return;
+      setProfile(profileResult.data ?? null);
+      setQuizzes((quizResult.data ?? []) as QuizRow[]);
+    };
+    void load();
+    return () => { active = false; };
+  }, [user, navigate]);
 
-  const loadProfile = async () => {
-    if (!user) return;
+  const scoredQuizzes = useMemo(() => quizzes.filter((quiz): quiz is QuizRow & { score: number } => quiz.score !== null), [quizzes]);
+  const average = scoredQuizzes.length
+    ? Math.round(scoredQuizzes.reduce((sum, quiz) => sum + quiz.score, 0) / scoredQuizzes.length)
+    : 0;
+  const goalProgress = Math.min(100, Math.max(0, (average / targetScore) * 100));
+  const latestScore = scoredQuizzes[0]?.score ?? 0;
+  const firstName = (profile?.full_name || user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Learner').split(' ')[0];
+  const selectedExamKey = exam.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  const selectedExamLogo = examOptions.find(option => option.label.toLowerCase() === exam.trim().toLowerCase())
+    ?? examOptions.find(option => option.id.replace(/-/g, '_') === selectedExamKey || (option.id === 'jamb' && selectedExamKey === 'utme'));
+  const sortedScores = useMemo(() => [...scoredQuizzes].reverse().map(quiz => quiz.score), [scoredQuizzes]);
+  const scoreChartY = (score: number) => 92 - score * 0.84;
+  const chartPoints = sortedScores.length > 1
+    ? sortedScores.map((score, index) => `${4 + (index / (sortedScores.length - 1)) * 92},${scoreChartY(score)}`).join(' ')
+    : '';
 
-    const { data } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', user.id)
-      .single();
-
-    if (data) {
-      setProfile(data);
-      setStats(prev => ({
-        ...prev,
-        // Ensure streak is loaded from the profile data
-        streak: data.streak_days || 0,
-        badges: Array.isArray(data.badges) ? data.badges : []
-      }));
+  const completeOnboarding = async (skip = false) => {
+    if (!user || saving) return;
+    setSaving(true);
+    setOnboardingError('');
+    const { error } = await supabase.auth.updateUser({ data: {
+      onboarding_completed: true,
+      preferred_exam: exam,
+      preferred_subjects: subjects,
+      target_score: targetScore,
+      onboarding_completed_at: new Date().toISOString(),
+    } });
+    setSaving(false);
+    if (error) {
+      setOnboardingError('We could not save your study preferences. Please try again.');
+      return;
     }
+    setOnboardingOpen(false);
+    if (!skip) navigate({ to: '/quiz' });
   };
 
-  const loadStats = async () => {
-    if (!user) return;
-
-    // Load quiz statistics
-    const { data: quizzes } = await supabase
-      .from('quizzes')
-      .select('id, score, completed, created_at, subject') // Select created_at to check quiz completion date
-      .eq('user_id', user.id)
-      .eq('completed', true)
-      .order('created_at', { ascending: false }); // Order by most recent quiz
-
-    const scores = quizzes.map(item => item.score);
-    console.log(scores)
-    console.log(quizzes, "quizzes")
-    setQuiz(quizzes)
-    setPrevScores(scores)
-    if (quizzes && quizzes.length > 0) {
-      const totalScore = quizzes.reduce((sum, quiz) => sum + (quiz.score || 0), 0);
-      setStats(prev => ({
-        ...prev,
-        totalQuizzes: quizzes.length,
-        averageScore: Math.round(totalScore / quizzes.length)
-      }));
-
-      // Streak Calculation Logic
-      const today = new Date();
-      today.setHours(0, 0, 0, 0); // Normalize to the start of today
-
-      const mostRecentQuizDate = new Date(quizzes[0].created_at);
-      mostRecentQuizDate.setHours(0, 0, 0, 0); // Normalize to the start of the quiz completion day
-
-      let currentStreak = stats.streak; // Start with the existing streak from profile
-
-      // If there's a last_quiz_date in the profile, use it for streak calculation
-      let lastQuizDateFromProfile: Date | null = null;
-      if (profile?.last_quiz_date) {
-        lastQuizDateFromProfile = new Date(profile.last_quiz_date);
-        lastQuizDateFromProfile.setHours(0, 0, 0, 0);
-      }
-
-      // Check if the most recent quiz was completed today
-      const wasQuizCompletedToday = mostRecentQuizDate.getTime() === today.getTime();
-
-      // Check if the most recent quiz was completed yesterday (to continue streak)
-      const yesterday = new Date();
-      yesterday.setDate(today.getDate() - 1);
-      yesterday.setHours(0, 0, 0, 0);
-      const wasQuizCompletedYesterday = mostRecentQuizDate.getTime() === yesterday.getTime();
-
-      // If a quiz was completed today AND it's a new completion for the day
-      if (wasQuizCompletedToday && (!lastQuizDateFromProfile || lastQuizDateFromProfile.getTime() !== today.getTime())) {
-        if (lastQuizDateFromProfile && lastQuizDateFromProfile.getTime() === yesterday.getTime()) {
-          // If the last quiz was yesterday, increment streak
-          currentStreak += 1;
-        } else if (!lastQuizDateFromProfile || lastQuizDateFromProfile.getTime() !== today.getTime()) {
-          // If no last quiz date or last quiz was not today/yesterday, start a new streak
-          currentStreak = 1;
-        }
-        // Update the profile with the new streak and last_quiz_date
-        await supabase
-          .from('profiles')
-          .update({
-            streak_days: currentStreak,
-            last_quiz_date: new Date().toISOString()
-          })
-          .eq('id', user.id);
-
-        setStats(prev => ({ ...prev, streak: currentStreak }));
-        setProfile(prev => ({ ...prev, streak_days: currentStreak, last_quiz_date: new Date().toISOString() }));
-
-      } else if (!wasQuizCompletedToday && lastQuizDateFromProfile && lastQuizDateFromProfile.getTime() !== yesterday.getTime()) {
-        // If no quiz today, and the last quiz wasn't yesterday, reset the streak
-        if (currentStreak > 0) { // Only reset if there was an active streak
-          currentStreak = 0;
-          await supabase
-            .from('profiles')
-            .update({ streak_days: currentStreak })
-            .eq('id', user.id);
-          setStats(prev => ({ ...prev, streak: currentStreak }));
-          setProfile(prev => ({ ...prev, streak_days: currentStreak }));
-        }
-      }
-    } else {
-      // If no quizzes completed, reset streak to 0 if it's not already
-      if (stats.streak > 0) {
-        await supabase
-          .from('profiles')
-          .update({ streak_days: 0 })
-          .eq('id', user.id);
-        setStats(prev => ({ ...prev, streak: 0 }));
-        setProfile(prev => ({ ...prev, streak_days: 0 }));
-      }
-    }
+  const toggleSubject = (subject: string) => setSubjects(current => current.includes(subject) ? current.filter(item => item !== subject) : [...current, subject]);
+  const openOnboarding = () => {
+    setOnboardingError('');
+    setStep(0);
+    setOnboardingOpen(true);
   };
-
-  const handleStartQuizClick = () => {
-      navigate(
-        {to: '/quiz'})
-  };
-
-  const handleRoute = (quiz) => {
-  console.log(quiz?.id);
-
-  navigate({
-    to: "/quiz",
-    search: {
-      quizId: quiz?.id,
-    },
-  });
-};
-
-  const images = [
-    "/img1.jpg",
-    "/img2.jpg",
-    "/img3.jpg",
-    "/img4.jpg",
-    "/img5.jpg"
-  ];
-
-  const [index, setIndex] = useState(0);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setIndex((prevIndex) => (prevIndex + 1) % images.length);
-    }, 10000); // Change every 3 seconds
-
-    return () => clearInterval(interval);
-  }, []);
 
   return (
-    <div className=' bg-[#02000D] w-[100vw] overflow-x-hidden'>
-      <Sidebar screen={"dashboard"} />
-      <div className="max-sm:pt-[90px] bg-gradient-to-b to-transparent via-transparent from-[#0055FF]/10 mx-auto lg:px-4 py-8 space-y-8 lg:pl-[17vw]">
-        <div className=' w-full lg:px-[20px] flex items-center justify-between'>
-          <div>
-            <h1 className="text-[24px] font-bold text-white max-sm:mx-2">Welcome back, <span className=" max-sm:hidden text-white">
-              <Typewriter
-                texts={[
-                  `${profile?.full_name}`,
-                  `${profile?.full_name}`,
-                ]}
-                typingSpeed={100}
-                deletingSpeed={50}
-                pauseTime={2000}
-              />
-            </span>
-              <span className=" lg:hidden text-white">
-                {profile?.full_name}
-              </span>
-              !</h1>
-            <p className="text-gray-400 text-[16px] mt-1 max-sm:mx-2 max-sm:hidden">Let's get some practice in today.</p>
-            <p className="text-gray-400 text-lg mt-1 max-sm:mx-2 lg:hidden">
-              <Typewriter
-                texts={[
-                  `Let's get some practice in today.`,
-                ]}
-                typingSpeed={100}
-                deletingSpeed={50}
-                pauseTime={2000}
-              />
-            </p>
-          </div>
-
-          <Link to={'/settings'} className=' flex items-center justify-center'>
-            <h1 className=' text-white text-[16px] mr-[20px]'>{profile?.full_name}</h1>
-            <div className=' h-[54px] w-[54px] rounded-full bg-white'></div>
-          </Link>
-        </div>
-
-        <div className=' w-full flex flex-col lg:flex-row items-center lg:items-start justify-start lg:justify-between lg:px-[20px]'>
-          <div className=' w-[95%] lg:w-[40%]'>
-            <FadeInFromLeft>
-              <div className=' w-full  h-full flex flex-col items-center justify-start bg-transparent rounded-2xl mb-[10px]'>
-                <Card className="p-[15px] text-center homeDash mb-[20px]">
-                  <h2 className="text-[24px] font-semibold mb-2 text-white text-left">Start a New Quiz</h2>
-                  <p className="text-[#fff] max-w-2xl text-left text-[16px] mx-auto mb-6">Challenge yourself with past questions or let our AI create a custom quiz just for you.</p>
-                  <button onClick={handleStartQuizClick} className="!px-10 !py-4 text-[15px] font-semibold w-full h-[41px] bg-white flex items-center justify-center text-black rounded-xl hover:bg-white/60 transition-all duration-500">
-                    Let's Go!
-                  </button>
-                </Card>
-              </div>
-            </FadeInFromLeft>
-          </div>
-
-          <div className=' w-[95%] lg:w-[57%]'>
-            <FadeInFromLeft>
-              <div className="flex items-center justify-start mb-[10px]">
-                {/* <StatCard value={stats?.streak} label="Day Streak" icon="🔥" /> */}
-                <StatCard value={stats?.averageScore} label="Avg. Score" icon="🎯" />
-                <StatCard value={stats?.badges?.length} label="Badges Earned" icon="🏆" />
-                <div className=' gridBg w-[322px] h-[208px] rounded-xl p-[20px]'>
-                  <div className="text-4xl">🔥</div>
-                  <h1 className=' text-white font-semibold text-[24px]'>You are on a {stats?.streak}-day streak!</h1>
-                  <p className=' text-white text-[14px]'>Incredible work! Consistency is the key to success. Keep the flame alive!</p>
-                </div>
-              </div>
-            </FadeInFromLeft>
-          </div>
-
-        </div>
-
-        <div className=' w-full flex flex-col lg:flex-row items-center lg:items-start justify-start lg:justify-between lg:px-[20px]'>
-          <div className=' w-[28%]'>
-            <div className=' w-[100%] rounded-md flex flex-col items-center justify-center bg-gradient-to-b from-transparent via-transparent to-[#0055FF]/10 p-[10px]'>
-              <h1 className=' w-full text-left text-[20px] text-white font-semibold'>Progress Chart</h1>
-              <p className=' w-full text-left text-white/70'>Track your progress so far 💪🏾</p>
-              <LineChart dataPoints={prevScores} />
+    <div className="ui-page">
+      <main className="study-main dashboard-main min-h-screen px-4 pb-10 pt-6 sm:px-7 lg:px-8 lg:pt-8">
+        <div className="dashboard-layout">
+          <header className="dashboard-page-heading">
+            <div>
+              <h1>Welcome back, {firstName}</h1>
             </div>
-          </div>
+            <time>{new Intl.DateTimeFormat('en-NG', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())}</time>
+          </header>
 
-          <div className=' w-[70%]'>
-            <FadeInFromBottom>
-              <div className=' w-full  flex items-start justify-center bg-transparent gridBg rounded-2xl'>
-                <Card className="p-6 w-full bg-transparent">
-                  <h3 className="text-[18px] font-bold mb-4 text-white border-b border-b-slate-400 pb-[10px]">Your Recent Quizzes</h3>
-                  <ul className="space-y-4 h-[320px] overflow-y-scroll">
-                    {
-                      prevQuiz.map((quiz, index) => {
-                        const date = new Date(quiz.created_at);
-
-                        // Format hours and minutes
-                        const hours = String(date.getHours()).padStart(2, "0");
-                        const minutes = String(date.getMinutes()).padStart(2, "0");
-
-                        // Format day, month, year
-                        const day = String(date.getDate()).padStart(2, "0");
-                        const month = String(date.getMonth() + 1).padStart(2, "0"); // months are 0-indexed
-                        const year = date.getFullYear();
-
-                        const formattedDate = `${hours}:${minutes} ${day}-${month}-${year}`;
-
-                        const getScoreColor = (score) => {
-                          if (score >= 70) return '#2ECC71';   // green
-                          else if (score >= 60) return '#A3E4D7'; // mint green
-                          else if (score >= 50) return '#F39C12'; // yellow
-                          else if (score >= 40) return '#D35400'; // orange
-                          else return '#E74C3C';               // red
-                        };
-
-                        return (
-                          <li
-  onClick={() => handleRoute(quiz)}
-  key={index}
-  className="flex cursor-pointer justify-between items-center p-4 bg-transparent rounded-lg"
->
-  <div>
-    <p className="font-semibold text-white">{quiz.subject}</p>
-    <p className="text-sm text-gray-400">Completed at {formattedDate}</p>
-  </div>
-  <div className="text-right">
-    <p className="font-bold" style={{ color: getScoreColor(quiz.score) }}>
-                                
-      Score: {quiz.score}%
-    
-                              </p>
-  </div>
-</li>
-
-                          // <li onClick={handleRoute} key={index} className="flex cursor-pointer justify-between items-center p-4 bg-transparent rounded-lg">
-                          //   <div>
-                          //     <p className="font-semibold text-white">{quiz.subject}</p>
-                          //     <p className="text-sm text-gray-400">Completed at {formattedDate}</p>
-                          //   </div>
-                          //   <div className="text-right">
-                          //     <p className={`font-bold text-green-400 ${quiz.score <= 30 ? "text-red-500" : quiz.score <= 60 ? "text-amber-500" : quiz.score > 60 && "text-green-500"}`}>Score: {quiz.score}%</p>
-                          //   </div>
-                          // </li>
-                        )
-                      })
-                    }
-                    {/* <li className="flex justify-between items-center p-4 bg-transparent rounded-lg">
-                      <div>
-                        <p className="font-semibold text-black">Quiz: Photosynthesis</p>
-                        <p className="text-sm text-gray-400">Completed 2 hours ago</p>
-                      </div>
-                      <div className="text-right">
-                        <p className="font-bold text-green-400">Score: 85%</p>
-                      </div>
-                    </li>
-                    <li className="flex justify-between items-center p-4 bg-transparent rounded-lg">
-                      <div>
-                        <p className="font-semibold text-black">Quiz: Algebra</p>
-                        <p className="text-sm text-gray-400">Completed yesterday</p>
-                      </div>
-                      <div className="text-right">
-                        <p className="font-bold text-yellow-400">Score: 60%</p>
-                      </div>
-                    </li> */}
-                  </ul>
-                </Card>
+          <section className="dashboard-practice" aria-labelledby="dashboard-practice-title">
+            <div className="dashboard-practice-copy">
+              <h2 id="dashboard-practice-title">Ready for your next practice?</h2>
+              <p>{exam ? `Continue preparing for ${exam} with a focused practice session.` : 'Choose an exam, subject, and year to open a set of past questions.'}</p>
+              <div className="dashboard-actions">
+                <Link to="/quiz" className="dashboard-primary-action">Start practising <ArrowForwardRoundedIcon sx={{ fontSize: 17 }} /></Link>
+                <button type="button" onClick={openOnboarding} className="dashboard-secondary-action">Edit study plan</button>
               </div>
-            </FadeInFromBottom>
+            </div>
+            <aside className="dashboard-plan-summary" aria-label="Your study plan">
+              <h3>Your study plan</h3>
+              <div className="dashboard-plan-exam">
+                {selectedExamLogo && <ExamLogo exam={selectedExamLogo} className="exam-logo--compact" />}
+                <span>{exam || 'Choose an exam'}</span>
+              </div>
+              <p>Focus subjects</p>
+              {subjects.length ? (
+                <ul className="dashboard-subject-tags">{subjects.slice(0, 4).map(subject => <li key={subject}>{subject}</li>)}</ul>
+              ) : <span className="dashboard-plan-empty">Add subjects to personalize your practice.</span>}
+            </aside>
+          </section>
+
+          <div className="dashboard-overview-grid">
+            <section className="ui-panel dashboard-panel dashboard-performance" aria-labelledby="dashboard-progress-title">
+              <header className="dashboard-panel-heading">
+                <div><h2 id="dashboard-progress-title">Score progress</h2><p>Scores from your recent completed quizzes</p></div>
+                {scoredQuizzes.length > 0 && <span className="dashboard-latest-score">Latest <strong>{latestScore}%</strong></span>}
+              </header>
+              {scoredQuizzes.length ? <>
+                <div className="dashboard-goal-progress">
+                  <div><span>Recent average</span><strong>{average}%</strong><span className="dashboard-goal-label">Goal: {targetScore}%</span></div>
+                  <div className="dashboard-score-meter" role="progressbar" aria-label="Recent average toward score goal" aria-valuemin={0} aria-valuemax={targetScore} aria-valuenow={Math.min(average, targetScore)}>
+                    <span className="dashboard-score-meter-fill" style={{ transform: `scaleX(${goalProgress / 100})` }} />
+                  </div>
+                </div>
+                <div className="dashboard-chart-wrap">
+                  <div className="dashboard-chart-axis" aria-hidden="true"><span>100</span><span>75</span><span>50</span><span>25</span><span>0</span></div>
+                  <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="dashboard-score-chart" role="img" aria-label={`Recent quiz scores: ${sortedScores.join(', ')} percent`}>
+                    {[8, 29, 50, 71, 92].map(y => <line key={y} x1="0" x2="100" y1={y} y2={y} stroke="#DCE5F1" strokeWidth=".7" />)}
+                    {chartPoints && <polyline points={chartPoints} fill="none" stroke="#2E69BF" strokeWidth="2.4" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round" />}
+                    {sortedScores.map((score, index) => <circle key={`${score}-${index}`} cx={sortedScores.length === 1 ? 50 : 4 + (index / (sortedScores.length - 1)) * 92} cy={scoreChartY(score)} r={index === sortedScores.length - 1 ? 2.2 : 1.55} fill="#fff" stroke="#2E69BF" strokeWidth="1.35" vectorEffect="non-scaling-stroke" />)}
+                  </svg>
+                </div>
+                <div className="dashboard-chart-labels"><span>Earlier</span><span>Recent</span></div>
+              </> : <div className="dashboard-empty dashboard-progress-empty"><h3>Your score history starts with a quiz.</h3><p>Complete a practice session to see your recent results here.</p></div>}
+            </section>
+
+            <section className="ui-panel dashboard-panel dashboard-priorities" aria-labelledby="dashboard-priorities-title">
+              <header className="dashboard-panel-heading">
+                <div><h2 id="dashboard-priorities-title">Focus subjects</h2><p>Your study priorities</p></div>
+                <button type="button" onClick={openOnboarding} className="dashboard-text-action">Edit</button>
+              </header>
+              {subjects.length ? <ul className="dashboard-subject-progress">{subjects.slice(0, 4).map(subject => {
+                const result = quizzes.find(quiz => quiz.subject?.toLowerCase() === subject.toLowerCase() && quiz.score !== null);
+                const score = result?.score ?? 0;
+                return <li key={subject}>
+                  <div className="dashboard-subject-progress-heading"><span>{subject}</span><span>{result ? `${score}% latest` : 'Not practised yet'}</span></div>
+                  <div className="dashboard-progress-track" aria-hidden="true"><span style={{ width: `${result ? score : 0}%` }} /></div>
+                </li>;
+              })}</ul> : <div className="dashboard-empty dashboard-subject-empty"><h3>Choose your focus subjects</h3><p>We’ll show your latest results for each subject here.</p><button type="button" onClick={openOnboarding} className="dashboard-text-action">Set study priorities <ArrowForwardRoundedIcon sx={{ fontSize: 16 }} /></button></div>}
+            </section>
           </div>
+
+          <section className="ui-panel dashboard-panel dashboard-recent" aria-labelledby="dashboard-recent-title">
+            <header className="dashboard-panel-heading dashboard-recent-heading">
+              <div><h2 id="dashboard-recent-title">Recent quizzes</h2><p>Your latest completed practice sessions</p></div>
+              <Link to="/quiz" className="dashboard-text-action dashboard-recent-new-quiz">Start a new quiz <ArrowForwardRoundedIcon sx={{ fontSize: 16 }} /></Link>
+            </header>
+            {quizzes.length ? <table className="dashboard-quiz-table">
+              <thead><tr><th scope="col">Practice set</th><th scope="col">Completed</th><th scope="col">Score</th></tr></thead>
+              <tbody>{quizzes.slice(0, 5).map(quiz => <tr key={quiz.id}>
+                <td><div className="dashboard-quiz-name"><strong>{quiz.subject || 'Practice quiz'}</strong><span>{quiz.exam || 'Practice'}</span></div></td>
+                <td><time>{new Intl.DateTimeFormat('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(quiz.created_at))}</time></td>
+                <td className="dashboard-quiz-score">{quiz.score === null ? '—' : `${quiz.score}%`}</td>
+              </tr>)}</tbody>
+            </table> : <div className="dashboard-empty dashboard-recent-empty"><h3>No completed quizzes yet</h3><p>Your finished practice sessions will appear here.</p><Link to="/quiz" className="dashboard-text-action">Choose a practice set <ArrowForwardRoundedIcon sx={{ fontSize: 16 }} /></Link></div>}
+          </section>
         </div>
+      </main>
 
-        {/*  */}
-
-        {/* <div>
-          <InfiniteCarousel />
-        </div> */}
-      </div>
+      <AnimatePresence>
+        {onboardingOpen && <motion.div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#172947]/55 p-4 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+          <motion.section role="dialog" aria-modal="true" aria-labelledby="onboarding-title" className="relative w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-[0_24px_80px_rgba(25,31,46,.25)]" initial={{ opacity: 0, y: 18, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10 }}>
+            <div className="h-1.5 bg-slate-100"><div className="h-full bg-[#2E69BF] transition-all" style={{ width: `${((step + 1) / 3) * 100}%` }} /></div>
+            <button type="button" aria-label="Skip onboarding" onClick={() => void completeOnboarding(true)} className="absolute right-4 top-4 rounded-full p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900"><CloseRoundedIcon fontSize="small" /></button>
+            <div className="p-6 sm:p-8">
+              <div className="mb-6 flex items-center gap-2 text-base font-bold uppercase tracking-[.16em] text-[#172947]"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#EAF2FC]"><AutoAwesomeRoundedIcon fontSize="small" /></span>Personalize your practice <span className="ml-auto text-slate-600">{step + 1} of 3</span></div>
+              {step === 0 && <div><h2 id="onboarding-title" className="text-2xl font-bold tracking-tight">What are you preparing for?</h2><p className="mt-2 text-base leading-6 text-slate-500">We’ll shape your practice around the exam that matters to you.</p><div className="mt-6 grid grid-cols-2 gap-3">{EXAMS.map(item => <button key={item} type="button" onClick={() => setExam(item)} aria-pressed={exam === item} className={`flex min-h-16 items-center justify-between rounded-xl border px-4 text-left text-base font-semibold transition ${exam === item ? 'border-[#2E69BF] bg-[#EAF2FC] text-[#172947]' : 'border-slate-200 text-slate-700 hover:border-[#B7CCE8]'}`}>{item}{exam === item && <CheckRoundedIcon fontSize="small" />}</button>)}</div></div>}
+              {step === 1 && <div><h2 id="onboarding-title" className="text-2xl font-bold tracking-tight">Which subjects should we focus on?</h2><p className="mt-2 text-base leading-6 text-slate-500">Choose a few to tune your study plan. You can change them any time.</p><div className="mt-6 flex flex-wrap gap-2">{SUBJECTS.map(item => <button key={item} type="button" onClick={() => toggleSubject(item)} aria-pressed={subjects.includes(item)} className={`rounded-full border px-3.5 py-2 text-base font-medium transition ${subjects.includes(item) ? 'border-[#2E69BF] bg-[#2E69BF] text-white' : 'border-slate-200 text-slate-700 hover:border-[#B7CCE8] hover:bg-[#EAF2FC]'}`}>{subjects.includes(item) ? '✓ ' : '+ '}{item}</button>)}</div><p className="mt-4 text-base text-slate-600">{subjects.length} selected</p></div>}
+              {step === 2 && <div><h2 id="onboarding-title" className="text-2xl font-bold tracking-tight">Set a score to aim for</h2><p className="mt-2 text-base leading-6 text-slate-500">A clear goal turns practice into progress. Pick a target that feels motivating.</p><div className="mt-8 rounded-xl bg-[#EAF2FC] px-5 py-6 text-center"><div className="text-5xl font-bold tracking-tight text-[#172947]">{targetScore}%</div><p className="mt-1 text-base text-slate-500">Your target score</p><input aria-label="Target score" type="range" min="60" max="100" step="5" value={targetScore} onChange={event => setTargetScore(Number(event.target.value))} className="mt-6 w-full accent-[#2E69BF]" /><div className="mt-1 flex justify-between text-base text-slate-600"><span>60%</span><span>100%</span></div></div><p className="mt-4 flex items-center gap-2 text-base text-slate-600"><CheckRoundedIcon className="text-emerald-600" fontSize="small" />Your plan is ready when you are.</p></div>}
+              {onboardingError && <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-base text-red-700">{onboardingError}</p>}
+              <div className="mt-8 flex items-center justify-between gap-3"><button type="button" onClick={() => step ? setStep(value => value - 1) : void completeOnboarding(true)} className="rounded-lg px-4 py-2.5 text-base font-semibold text-slate-500 hover:bg-slate-100">{step ? 'Back' : 'Skip for now'}</button><button type="button" disabled={saving || (step === 0 && !exam) || (step === 1 && !subjects.length)} onClick={() => step < 2 ? setStep(value => value + 1) : void completeOnboarding()} className="inline-flex items-center gap-2 rounded-lg bg-[#2E69BF] px-5 py-2.5 text-base font-semibold text-white transition hover:bg-[#1E4E90] disabled:cursor-not-allowed disabled:opacity-50">{saving ? 'Saving…' : step === 2 ? 'Build my study plan' : 'Continue'}{!saving && <ArrowForwardRoundedIcon fontSize="small" />}</button></div>
+            </div>
+          </motion.section>
+        </motion.div>}
+      </AnimatePresence>
     </div>
   );
 };

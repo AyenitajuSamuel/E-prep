@@ -1,227 +1,58 @@
-import SchoolIcon from '@mui/icons-material/School';
-import LogoutIcon from '@mui/icons-material/Logout';
-import { useAuth } from '@/contexts/AuthContext';
-// import { Link } from 'react-router-dom';
+import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import HomeRoundedIcon from '@mui/icons-material/HomeRounded';
 import QuizRoundedIcon from '@mui/icons-material/QuizRounded';
-import BarChartRoundedIcon from '@mui/icons-material/BarChartRounded';
-import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
-import { motion } from "framer-motion";
-import { useEffect, useState } from 'react';
 import SettingsIcon from '@mui/icons-material/Settings';
-// import Logo from "../assets/PrepLab.png"
+import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
+import LogoutIcon from '@mui/icons-material/Logout';
+import MenuIcon from '@mui/icons-material/Menu';
+import CloseIcon from '@mui/icons-material/Close';
+import { useAuth } from '@/contexts/AuthContext';
+import BrandLogo from '@/components/BrandLogo';
 
-const AdminSidebar = ({ screen }) => {
-    const { user, signOut } = useAuth(); // Get user and signOut from AuthContext
+type AdminScreen = 'dashboard' | 'upload' | 'questions' | 'chatbot';
 
-    const handleLogout = async () => {
-        await signOut(); // Call signOut from context
-        // No need to navigate here, the PrivateRoute will handle redirection if user becomes null
-    };
+const AdminSidebar = ({ screen = 'dashboard' }: { screen?: AdminScreen }) => {
+  const { signOut } = useAuth();
+  const [isOpen, setIsOpen] = useState(false);
+  const links = [
+    { to: '/uzorisadmin' as const, label: 'Dashboard', icon: <HomeRoundedIcon fontSize="small" />, key: 'dashboard' },
+    { to: '/quiz' as const, label: 'Quizzes', icon: <QuizRoundedIcon fontSize="small" />, key: 'upload' },
+    { to: '/settings' as const, label: 'Settings', icon: <SettingsIcon fontSize="small" />, key: 'questions' },
+    { to: '/ai-tutor' as const, label: 'AI tutor', icon: <AutoAwesomeIcon fontSize="small" />, key: 'chatbot' },
+  ];
 
-    const [isOpen, setIsOpen] = useState(false);
-    const toggleSidebar = () => {
-        setIsOpen(!isOpen);
-    };
+  const content = (
+    <div className="admin-sidebar-content flex min-h-full flex-col px-3 pb-3">
+      <Link to="/uzorisadmin" onClick={() => setIsOpen(false)} className="mx-2 mb-8 mt-5 flex h-11 items-center">
+        <BrandLogo className="h-11 w-[190px]" />
+      </Link>
+      <p className="mb-2 px-3 text-[12px] font-bold uppercase tracking-[.16em] text-[#718199]">Workspace</p>
+      <nav aria-label="Admin navigation" className="space-y-1">
+        {links.map(item => {
+          const active = screen === item.key;
+          const className = `admin-nav-link flex min-h-11 items-center gap-3 rounded-xl px-3 text-[15px] font-semibold transition ${active ? 'bg-[#EAF2FC] text-[#1E4E90]' : 'text-[#5F7088] hover:bg-[#EEF4FC] hover:text-[#172947]'}`;
+          return <Link key={item.key} to={item.to} onClick={() => setIsOpen(false)} aria-current={active ? 'page' : undefined} className={className}><span className="admin-nav-icon flex h-7 w-7 items-center justify-center rounded-lg">{item.icon}</span>{item.label}</Link>;
+        })}
+      </nav>
+      <div className="mt-auto border-t border-[#E2EAF5] pt-4">
+        <div className="px-2 text-[14px] font-semibold text-[#344967]">Admin workspace</div>
+        <div className="px-2 pt-0.5 text-[12px] text-[#73839A]">Manage study content</div>
+        <button onClick={() => void signOut()} className="mt-2 flex min-h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-[14px] font-semibold text-[#5F7088] transition hover:bg-[#EEF4FC] hover:text-[#172947]"><LogoutIcon sx={{ fontSize: 17 }} />Log out</button>
+      </div>
+    </div>
+  );
 
-    const images = [
-        "/img1.jpg",
-        "/img2.jpg",
-        "/img3.jpg",
-        "/img4.jpg",
-        "/img5.jpg"
-    ];
+  return (
+    <>
+      <aside className="admin-sidebar fixed inset-y-0 left-0 z-40 hidden w-[220px] border-r lg:block">{content}</aside>
+      <header className="admin-mobile-bar fixed inset-x-0 top-0 z-40 flex h-14 items-center justify-between px-4 lg:hidden">
+        <Link to="/uzorisadmin" className="flex h-12 items-center px-1.5" aria-label="iWanPass administration"><BrandLogo className="h-11 w-[164px]" /></Link>
+        <button type="button" aria-label={isOpen ? 'Close menu' : 'Open menu'} aria-expanded={isOpen} onClick={() => setIsOpen(value => !value)} className="rounded-xl p-2 text-[#405571] transition hover:bg-[#EEF4FC]">{isOpen ? <CloseIcon /> : <MenuIcon />}</button>
+      </header>
+      {isOpen && <div className="fixed inset-0 z-50 overflow-y-auto bg-[#172947]/35 pt-1 backdrop-blur-[2px] lg:hidden"><aside className="admin-sidebar-mobile min-h-full w-[290px] max-w-[86vw] bg-white shadow-[20px_0_60px_rgba(20,25,40,.18)]">{content}</aside><button type="button" aria-label="Close menu" onClick={() => setIsOpen(false)} className="absolute right-3 top-2 rounded-xl bg-white p-2 text-[#405571] shadow-sm"><CloseIcon /></button></div>}
+    </>
+  );
+};
 
-    const [index, setIndex] = useState(0);
-
-    useEffect(() => {
-        const interval = setInterval(() => {
-            setIndex((prevIndex) => (prevIndex + 1) % images.length);
-        }, 10000); // Change every 3 seconds
-
-        return () => clearInterval(interval);
-    }, []);
-
-    return (
-        <>
-            <div className=' flex items-center justify-center h-[100vh] w-[17vw] fixed z-[100] border-r border-r-[#E4E7EC]'>
-                <div className=' max-sm:hidden w-[17vw] h-[98vh] fixed z-[100] bg-white px-[0.5%] py-[10px] rounded-xl flex-col items-center justify-between flex'>
-                    <div className=' w-full'>
-                        {/* <div className=' flex items-center justify-center text-3xl font-bold text-black border-b-slate-300 border-b py-2 w-full mb-[10px]'>
-                            <img src="../assets/PrepLab.png" alt="" className='h-[80px]' />
-                        </div> */}
-
-                        <div className=' h-[80px]'></div>
-
-                        <div className=' w-full'>
-                            <Link
-                                to={"/uzorisadmin"}
-                                className=' mb-[10px] block'
-                            >
-                                <div className={`${screen === "dashboard" ? " bg-[#EBF2FF] text-[#0055FF] " : " font-light text-[#525866] hover:bg-[#EBF2FF] hover:text-[#0055FF] transition-all duration-500"} h-fit w-full flex items-center justify-start px-[5%] py-[10px] rounded-md`}><HomeRoundedIcon className=' mr-[5px]' />Dashboard</div>
-                            </Link>
-
-                            <Link
-                                to={"/quiz"}
-                                className=' mb-[10px] block'
-                            >
-                                <div className={`${screen === "upload" ? " bg-[#EBF2FF] text-[#0055FF] " : " font-light text-[#525866] hover:bg-[#EBF2FF] hover:text-[#0055FF] transition-all duration-500"} h-fit w-full flex items-center justify-start px-[5%] py-[10px] rounded-md`}><QuizRoundedIcon className=' mr-[5px]' />Quizzes</div>
-                            </Link>
-
-                            <Link
-                                to={"/settings"}
-                                className=' mb-[10px] block'
-                            >
-                                <div className={`${screen === "questions" ? " bg-[#EBF2FF] text-[#0055FF] " : " font-light text-[#525866] hover:bg-[#EBF2FF] hover:text-[#0055FF] transition-all duration-500"} h-fit w-full flex items-center justify-start px-[5%] py-[10px] rounded-md`}><SettingsIcon className=' mr-[5px]' />Settings</div>
-                            </Link>
-
-                            {/* <Link
-                            to={""}
-                            className=' mb-[10px] block'
-                        >
-                            <div className={`${screen === "progress" ? " bg-[#35333D]/50 text-[#fff]" : " text-white hover:bg-[#35333D]/50 hover:text-[#fff] transition-all duration-500"} font-semibold h-fit w-full flex items-center justify-start px-[5%] py-[10px] rounded-md`}><BarChartRoundedIcon className=' mr-[5px]' />Progress</div>
-                        </Link> */}
-
-                            <a
-                                href={"/chatbot/index.html"}
-                                className=' mb-[10px] block'
-                            >
-                                <div className={`${screen === "chatbot" ? " bg-[#35333D]/50 text-[#fff]" : " text-white hover:bg-[#35333D]/50 hover:text-[#fff] transition-all duration-500"} font-semibold h-fit w-full flex items-center justify-start px-[5%] py-[10px] rounded-md`}><AutoAwesomeIcon className=' mr-[5px]' />AI Tutor</div>
-                            </a>
-                        </div>
-                    </div>
-
-                    <div className=' w-full min-h-[56px] bg-[#F9FAFB] rounded-md border border-[#E4E7EC] flex items-center justify-between px-[1%]'>
-                        <div className=' flex items-center justify-center h-full'>
-                            <div className=' h-[36px] w-[36px] rounded-full bg-[#D9D9D9] mr-[4px]'></div>
-                            <div>
-                                <h1 className=' text-[14px] text-[#525866] font-semibold'>John Doe</h1>
-                                <p className=' text-[14px] text-[#525866]'>Admin</p>
-                            </div>
-                        </div>
-
-                        <button onClick={handleLogout} className=' flex items-center justify-start text-[#525866] px-[10px] text-md hover:text-red-500 duration-500 transition-all'><LogoutIcon fontSize='small' className='' /></button>
-                    </div>
-                </div>
-
-                {/*  */}
-            </div>
-
-            <div className=' lg:hidden fixed z-[48] w-screen h-[80px] text-[#000033] bg-white backdrop-blur-xl flex items-center justify-between'>
-                <div className=' flex items-center justify-center text-3xl font-bold text-black py-2 w-fit'>
-                    <img src="../assets/PrepLab.png" alt="" className='h-[80px]' /></div>
-
-                <div>
-                    <button
-                        aria-label="Open menu"
-                        className="relative w-12 h-12 flex items-center justify-center cursor-pointer lg:hidden"
-                        onClick={toggleSidebar}
-                    >
-                        {/* Top Line */}
-                        <div
-                            className={`absolute w-6 h-0.5 bg-current transition-transform duration-300 ${isOpen ? "rotate-45" : "-translate-y-1.5"
-                                }`}
-                        ></div>
-
-                        {/* Bottom Line */}
-                        <div
-                            className={`absolute w-6 h-0.5 bg-current transition-transform duration-300 ${isOpen ? "-rotate-45" : "translate-y-1.5"
-                                }`}
-                        ></div>
-                    </button>
-
-                    <motion.div
-                        initial={{ width: 0 }} // Initial width of sidebar when closed
-                        animate={{ width: isOpen ? "100vw" : 0 }}
-                        transition={{
-                            type: "spring",
-                            stiffness: 100,
-                            damping: 20,
-                            duration: 0.5,
-                        }} // Smooth transition
-                        style={{
-                            height: "100vh",
-                            backgroundColor: "",
-                            color: "white",
-                            overflow: "hidden",
-                            position: "fixed",
-                            top: 0,
-                            left: 0,
-                        }}
-                        className=' shadow-md shadow-black bg-white navbar-bg text-white'
-                    >
-                        {/* Sidebar content */}
-                        <motion.div
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: isOpen ? 1 : 0 }}
-                            transition={{ delay: 0.2 }}
-                            style={{ padding: "20px" }}
-                        >
-                            <div  >
-                                <div className=' flex w-full items-center justify-between mb-8 text-white'>
-                                    <button
-                                        aria-label="Open menu"
-                                        className="relative w-12 h-12 flex items-center justify-center cursor-pointer lg:hidden text-[#0099FF]"
-                                        onClick={toggleSidebar}
-                                    >
-                                        {/* Top Line */}
-                                        <div
-                                            className={`absolute w-6 h-0.5 bg-[#0099FF] text-[#0099FF] transition-transform duration-300 ${isOpen ? "rotate-45" : "-translate-y-1.5"
-                                                }`}
-                                        ></div>
-
-                                        {/* Bottom Line */}
-                                        <div
-                                            className={`absolute w-6 h-0.5 bg-[#0099FF] text-[#0099FF] transition-transform duration-300 ${isOpen ? "-rotate-45" : "translate-y-1.5"
-                                                }`}
-                                        ></div>
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div  >
-                                <ul style={{ listStyle: "none", padding: 0 }}>
-                                    <Link
-                                        to="/"
-                                        className="relative group text-[#0099FF] hover:text-[#0099FF]/40 duration-500 block w-fit mb-4 text-3xl"
-                                        onClick={toggleSidebar}
-                                    >
-                                        <HomeRoundedIcon className=' mr-[5px]' />Dashboard
-                                        {/* <span className="absolute left-1/2 bottom-0 w-0 h-[1px] bg-[#0099FF] transition-all duration-300 group-hover:w-full group-hover:left-0"></span> */}
-                                    </Link>
-                                    <Link
-                                        to="/quiz"
-                                        className="relative group text-[#0099FF] hover:text-[#0099FF]/40 duration-500 block w-fit mb-4 text-3xl"
-                                        onClick={toggleSidebar}
-                                    >
-                                        <QuizRoundedIcon className=' mr-[5px]' />Quizzes
-                                        {/* <span className="absolute left-1/2 bottom-0 w-0 h-[1px] bg-[#0099FF] transition-all duration-300 group-hover:w-full group-hover:left-0"></span> */}
-                                    </Link>
-                                    {/* <Link
-                                        to="/#services"
-                                        className="relative group text-[#0099FF] hover:text-[#0099FF]/40 duration-500 block w-fit mb-4 text-3xl"
-                                        onClick={toggleSidebar}
-                                    >
-                                        <BarChartRoundedIcon className=' mr-[5px]' />Progress
-                                        
-                                    </Link> */}
-                                    <a
-                                        href="/chatbot/index.html"
-                                        className="relative group text-[#0099FF] hover:text-[#0099FF]/40 duration-500 block w-fit mb-4 text-3xl"
-                                        onClick={toggleSidebar}
-                                    >
-                                        <AutoAwesomeIcon className=' mr-[5px]' />AI Tutor
-                                        {/* <span className="absolute left-1/2 bottom-0 w-0 h-[1px] bg-[#0099FF] transition-all duration-300 group-hover:w-full group-hover:left-0"></span> */}
-                                    </a>
-                                </ul>
-                            </div>
-                        </motion.div>
-                    </motion.div>
-                </div>
-            </div>
-        </>
-    )
-}
-
-export default AdminSidebar
+export default AdminSidebar;

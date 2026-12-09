@@ -1,10 +1,7 @@
 
 import { User, Topic, QuizMode } from '../types';
 import { v4 as uuidv4 } from 'uuid';
-import axios from 'axios';
-
-const API_BASE_URL = 'https://questions.aloc.com.ng/api/v2';
-const API_KEY = 'ALOC-673e1644783359556846'; // THIS IS A PUBLIC API KEY, IN A REAL APP, HANDLE SECURELY
+import { supabase } from '../integrations/supabase/client';
 
 
 // --- MOCK DATABASE ---
@@ -148,72 +145,13 @@ export const fetchExamYears = async (examType?: string, subject?: string): Promi
 };
 
 
-// --- New API Call to Fetch Actual Past Questions ---
-export const fetchPastQuestions = async (subject: string, year: string, type: string): Promise<Question[]> => {
-  try {
-    const bearerToken = import.meta.env.VITE_BEARER_TOKEN || import.meta.env.NEXT_PUBLIC_BEARER_TOKEN;
-    const response = await axios.get<ApiResponse>(`${API_BASE_URL}/q`, {
-      headers: {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-        'Access-Control-Allow-Origin': '*', // CORS might be an issue, needs proper backend handling
-        'Authorization': `Bearer ${bearerToken}`,
-        'Token': API_KEY,
-      },
-      params: {
-        subject: subject.toLowerCase(), // API expects lowercase
-        year: year,
-        type: type.toLowerCase(), // API expects lowercase
-        // num_questions: numQuestions // The API doesn't seem to have a direct num_questions param
-      },
-    });
-
-    if (response.data.status === 'success') {
-      return response.data.data;
-    } else {
-      console.error('API Error:', response.data.message);
-      throw new Error(response.data.message || 'Failed to fetch past questions.');
-    }
-  } catch (error) {
-    if (axios.isAxiosError(error)) {
-        console.error('Axios error fetching past questions:', error.message);
-        if (error.response) {
-            console.error('API Response error:', error.response.data);
-            if (error.response.status === 404 && error.response.data.message === "No questions found for the specified parameters") {
-                throw new Error("No questions found for this selection. Please try different options.");
-            }
-        }
-    } else {
-        console.error('Unknown error fetching past questions:', error);
-    }
-    throw new Error('Could not fetch past questions. Please check your network and try again.');
-  }
-};
-
 export const fetchQuizData = async (setQuizData) => {
   try {
-    const bearerToken = import.meta.env.VITE_PUBLIC_BEARER_TOKEN;
-    const response = await axios.get<ApiResponse>(`https://past-questions-api.onrender.com/api/questions/subjects-years`, {
-      headers: {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${bearerToken}`,
-      },
-    });
-
-    if (response.status === 200) {
-      console.log(response);
-      setQuizData(response.data);
-    } else {
-      console.error('API Error:', response);
-      throw new Error(response.data.message || 'Failed to fetch past questions.');
-    }
+    const { data, error } = await supabase.functions.invoke('fetch-exam-catalog', { method: 'GET' });
+    if (error) throw error;
+    setQuizData(data?.data ?? data ?? []);
   } catch (error) {
-    if (axios.isAxiosError(error)) {
-        console.error('Axios error fetching past questions:', error.message);
-    } else {
-        console.error('Unknown error fetching past questions:', error);
-    }
-    throw new Error('Could not fetch past questions. Please check your network and try again.');
+    console.error('Could not load exam catalog:', error);
+    throw new Error('Could not fetch exam options. Please check your connection and try again.');
   }
 };

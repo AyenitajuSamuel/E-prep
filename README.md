@@ -5,10 +5,30 @@ iWanPass helps students prepare for exams with past questions, AI-generated quiz
 ## Run locally
 
 1. Install Node.js 22.12 or newer and run `npm ci`.
-2. Copy `.env.example` to `.env.local` and replace the placeholders you need. The two Supabase values are required to load the app and use authentication. The past-question and Gemini values are needed for their respective quiz features.
+2. Copy `.env.example` to `.env.local` and replace the placeholders you need. The two Supabase values are required to load the app and use authentication. The Gemini value is needed for AI quiz features.
 3. Run `npm run dev`. Vite serves the app at `http://localhost:3000`. Restart the dev server after changing environment values.
 
 Use `.env.local` for your local values. Keep `.env.example` as the committed list of variable names; do not commit `.env.local`, `.env`, or production credentials. For the deployed site, set the same applicable values in Vercel Project Settings → Environment Variables for the appropriate environment and create a new deployment after changing them. The current `VITE_*` API tokens are included in the browser bundle, so do not use private, unrestricted credentials there.
+
+## Paystack exam access
+
+Exam access is purchased separately for JAMB, WAEC, NECO, and Post-UTME: ₦500 for one month or ₦5,000 for one year. Renewals are manual. A new account gets three days of access to non-past-question features; past questions require an active plan for the chosen exam. Any active exam plan also unlocks the other app features, while other exams remain locked.
+
+Apply the billing schema before deploying the payment functions:
+
+```sh
+supabase db push
+```
+
+Set these secrets in the linked Supabase project (use test keys while developing):
+
+```sh
+supabase secrets set PAYSTACK_SECRET_KEY=sk_test_... PAYSTACK_WEBHOOK_SECRET=whsec_... APP_URL=https://your-public-test-app.example PAST_QUESTIONS_API_TOKEN=...
+```
+
+Deploy `create-paystack-checkout`, `verify-paystack-payment`, `paystack-webhook`, `fetch-past-questions`, and `fetch-exam-catalog`. Set Paystack's test callback URL to `APP_URL/payment/callback` and test webhook URL to `https://<project-ref>.supabase.co/functions/v1/paystack-webhook`. Use a public HTTPS site or tunnel during testing; Paystack cannot deliver webhooks to localhost. `APP_URL` should be the site's origin without a trailing slash. For production, replace test credentials and `APP_URL` with live settings.
+
+The Paystack secret and past-question API token stay in Supabase Edge Function secrets. Do not place them in `.env.local` or any `VITE_*` variable.
 
 ## Auth email links
 

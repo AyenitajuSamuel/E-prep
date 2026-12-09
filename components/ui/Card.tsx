@@ -9,7 +9,7 @@ interface CardProps {
 const Card: React.FC<CardProps> = ({ children, className = '' }) => {
   return (
     <div
-      className={`bg-brand-surface/70 backdrop-blur-lg border border-brand-border rounded-xl shadow-lg ${className}`}
+      className={`rounded-2xl border border-[#E2EAF5] bg-white shadow-none ${className}`}
     >
       {children}
     </div>

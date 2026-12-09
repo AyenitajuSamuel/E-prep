@@ -1,8 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Quiz, UserAnswer } from '../../types';
-import { getDriveFileId } from '../../helper/extractId'
-import Button from '../ui/Button';
-import Card from '../ui/Card';
+import QuestionImage from './QuestionImage';
 
 interface QuizPlayerProps {
   quiz: Quiz;
@@ -12,64 +10,61 @@ interface QuizPlayerProps {
 const QuizPlayer: React.FC<QuizPlayerProps> = ({ quiz, onSubmit }) => {
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [userAnswers, setUserAnswers] = useState<Map<string, number>>(new Map());
-  const [timeLeft, setTimeLeft] = useState(quiz.questions.length * 60); // 60 seconds per question
-  const [imageFailed, setImageFailed] = useState(false);
+  const [timeLeft, setTimeLeft] = useState(quiz.questions.length * 60);
+  const answerRef = useRef(userAnswers);
+  const submittedRef = useRef(false);
+  answerRef.current = userAnswers;
+
+  const handleSubmit = useCallback(() => {
+    if (submittedRef.current) return;
+    submittedRef.current = true;
+    const finalAnswers: UserAnswer[] = quiz.questions
+      .filter(question => Array.isArray(question.choices) && question.choices.length > 0)
+      .map(question => {
+        const answer = answerRef.current.get(question.id);
+        return {
+          questionId: question.id,
+          question: question.prompt,
+          answer: answer ?? -1,
+          isCorrect: answer !== undefined && answer === question.answer,
+        };
+      });
+    onSubmit(finalAnswers);
+  }, [onSubmit, quiz.questions]);
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setTimeLeft(prev => {
-        if (prev > 0) {
-          return prev - 1;
-        } else {
-          handleSubmit(); // Call handleSubmit when time is 0
-          clearInterval(timer); // Stop the timer
-          return 0;
-        }
-      });
+    const timer = window.setInterval(() => {
+      setTimeLeft(previous => Math.max(0, previous - 1));
     }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
-    return () => clearInterval(timer);
-  }, [timeLeft]);
+  useEffect(() => {
+    if (timeLeft === 0) handleSubmit();
+  }, [timeLeft, handleSubmit]);
+
+  const currentQuestion = quiz.questions[currentQuestionIndex];
+  const sourceImage = currentQuestion.imageUrl ?? currentQuestion.image;
+  const selectedAnswer = userAnswers.get(currentQuestion.id);
+  const answeredCount = userAnswers.size;
+  const progress = ((currentQuestionIndex + 1) / quiz.questions.length) * 100;
+  const isLastQuestion = currentQuestionIndex === quiz.questions.length - 1;
+
+  useEffect(() => {
+    const nextImage = quiz.questions[currentQuestionIndex + 1]?.imageUrl ?? quiz.questions[currentQuestionIndex + 1]?.image;
+    if (!nextImage) return;
+    const preloadedImage = new Image();
+    preloadedImage.decoding = 'async';
+    preloadedImage.src = nextImage;
+  }, [currentQuestionIndex, quiz.questions]);
 
   const handleAnswerSelect = (choiceIndex: number) => {
-    const newAnswers = new Map(userAnswers);
-    newAnswers.set(quiz.questions[currentQuestionIndex].id, choiceIndex);
-    setUserAnswers(newAnswers);
+    setUserAnswers(previous => new Map(previous).set(currentQuestion.id, choiceIndex));
   };
 
-  const handleNext = () => {
-    if (currentQuestionIndex < quiz.questions.length - 1) {
-      setCurrentQuestionIndex(prev => prev + 1);
-    }
+  const goToQuestion = (index: number) => {
+    setCurrentQuestionIndex(index);
   };
-
-  const handlePrev = () => {
-    if (currentQuestionIndex > 0) {
-      setCurrentQuestionIndex(prev => prev - 1);
-    }
-  };
-
-  const handleSubmit = () => {
-  const finalAnswers: UserAnswer[] = quiz.questions
-    .filter(q => Array.isArray(q.choices) && q.choices.length > 0)
-    .map(q => {
-      const answer = userAnswers.get(q.id);
-
-      return {
-        questionId: q.id,
-        question: q.prompt,
-        answer: answer ?? -1,
-        isCorrect: answer !== undefined && answer === q.answer
-      };
-    });
-
-  console.log(finalAnswers, 'finalAnswers on submit');
-  onSubmit(finalAnswers);
-};
-
-  
-  const currentQuestion = quiz.questions[currentQuestionIndex];
-  const selectedAnswer = userAnswers.get(currentQuestion.id);
 
   const formatTime = (seconds: number) => {
     const minutes = Math.floor(seconds / 60);
@@ -78,83 +73,93 @@ const QuizPlayer: React.FC<QuizPlayerProps> = ({ quiz, onSubmit }) => {
   };
 
   return (
-    <Card className="w-full max-w-4xl mx-auto p-6 md:p-8 bg-[#02000D] gridBg">
-        <div className="flex justify-between items-center mb-6">
+    <section className="mx-auto w-full max-w-5xl overflow-hidden rounded-2xl border border-[#E2EAF5] bg-white shadow-[0_12px_36px_rgba(35,42,56,0.06)]">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E2EAF5] px-5 py-4 sm:px-7">
+        <div>
+          <p className="text-[13px] font-bold uppercase tracking-[.13em] text-[#785214]">{quiz.settings.mode}</p>
+          <h2 className="mt-1 text-[17px] font-semibold text-[#172947]">
+            {quiz.settings.mode === 'Past Questions' ? quiz.settings.selectedSubject : 'Practice session'}
+          </h2>
+        </div>
+        <div className={`rounded-xl px-3 py-2 text-right ${timeLeft < 60 ? 'bg-[#FFF0EE] text-[#B64235]' : 'bg-[#F4F7FC] text-[#172947]'}`} aria-live="polite">
+          <div className="font-mono text-[18px] font-bold tabular-nums">{formatTime(timeLeft)}</div>
+          <div className="text-[12px] font-semibold">Time left</div>
+        </div>
+      </header>
+
+      <div className="h-1.5 bg-[#FFF0D1]" aria-hidden="true">
+        <div className="h-full bg-[#E1A12D] transition-[width] duration-300" style={{ width: `${progress}%` }} />
+      </div>
+
+      <div className="grid lg:grid-cols-[minmax(0,1fr)_220px]">
+        <main className="min-w-0 px-5 py-6 sm:px-7 sm:py-8">
+          <div className="mb-6 flex items-center justify-between gap-3">
             <div>
-                <span className="text-[#0055FF]" onClick={()=> console.log(currentQuestion)}>{quiz.settings.mode}</span>
-                {
-                  quiz.settings.mode === "Past Questions" ? 
-                  <h2 className="text-2xl font-bold text-white">{quiz.settings?.selectedSubject}</h2>:
-                  <h2 className="text-2xl font-bold text-white"></h2>
-                }
+              <p className="text-[14px] font-semibold text-[#60718B]">Question {currentQuestionIndex + 1} of {quiz.questions.length}</p>
+              <p className="mt-1 text-[13px] text-[#96929A]">Choose the best answer.</p>
             </div>
-            <div className="text-right">
-                <div className="text-lg font-semibold text-[#0055FF]">{formatTime(timeLeft)}</div>
-                <div className="text-sm text-gray-400">Time Left</div>
-            </div>
-        </div>
+            <span className="rounded-lg bg-[#E8F4EE] px-3 py-1.5 text-[13px] font-semibold text-[#235D47]">{answeredCount} answered</span>
+          </div>
 
-        <div className="mb-6">
-            <p className="text-gray-400 mb-2">Question {currentQuestionIndex + 1} of {quiz.questions.length}</p>
-            <h3 className="text-2xl font-semibold text-white">{currentQuestion.prompt}</h3>
-            {currentQuestion?.imageUrl && (
-                <div className="mt-4">
-                  {currentQuestion.imageUrl && !imageFailed && (
-  <img
-    src={currentQuestion.imageUrl}
-    alt="Question Image"
-    className="max-w-full h-auto rounded-lg"
-    onClick={() => console.log(currentQuestion.imageUrl)}
-    onError={() => setImageFailed(true)}
-  />
-)}
+          <h3 className="max-w-3xl whitespace-pre-line break-words text-[21px] font-semibold leading-[1.55] text-[#172947] sm:text-[25px]">{currentQuestion.prompt}</h3>
 
-{currentQuestion.imageUrl && imageFailed && (
-  <img
-    src={`https://drive.google.com/thumbnail?id=${getDriveFileId(
-      currentQuestion.imageUrl
-    )}`}
-    alt="Question Image"
-    className="max-w-full h-auto rounded-lg"
-  />
-)}
-                </div>
-            )}
-        </div>
-        
-        <div className="space-y-4 mb-8">
-            {currentQuestion.choices.map((choice, index) => (
+          <QuestionImage key={currentQuestion.id} src={sourceImage} loading="eager" />
+
+          <div className="mt-7 space-y-3" role="group" aria-label="Answer choices">
+            {currentQuestion.choices.map((choice, index) => {
+              const chosen = selectedAnswer === index;
+              return (
                 <button
-                    key={index}
-                    onClick={() => handleAnswerSelect(index)}
-                    className={`w-full text-left p-4 border-2 rounded-lg transition-all text-lg text-white ${
-                        selectedAnswer === index
-                        ? 'border-[#0055FF]'
-                        : 'border-brand-border hover:border-[#0055FF]'
-                    }`}
+                  key={index}
+                  type="button"
+                  onClick={() => handleAnswerSelect(index)}
+                  aria-pressed={chosen}
+                  className={`ui-choice flex min-h-[62px] w-full items-start gap-3 rounded-2xl border px-4 py-3.5 text-left text-[16px] leading-7 ${chosen ? 'border-[#D39A32] bg-[#FFF4DF] text-[#785214] shadow-[0_0_0_1px_#D39A32]' : 'border-[#E2EAF5] bg-white text-[#172947] hover:border-[#B7CCE8] hover:bg-[#F7FAFF]'}`}
                 >
-                    <span className={`font-mono mr-4 ${selectedAnswer === index ? 'text-[#0055FF]' : 'text-white'}`}>{String.fromCharCode(65 + index)}</span>
-                    {choice}
+                  <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[14px] font-bold ${chosen ? 'bg-[#F3B13F] text-[#172947]' : 'bg-[#EDF3FA] text-[#60718B]'}`}>{String.fromCharCode(65 + index)}</span>
+                  <span className="min-w-0 whitespace-pre-line break-words">{choice}</span>
                 </button>
-            ))}
-        </div>
+              );
+            })}
+          </div>
 
-        <div className="flex justify-between items-center">
-            <Button variant="primary" onClick={handlePrev} disabled={currentQuestionIndex === 0}>
-                Previous
-            </Button>
-            {currentQuestionIndex === quiz.questions.length - 1 ? (
-                 <Button onClick={handleSubmit}>Submit Quiz</Button>
-            ): (
-                <Button onClick={handleNext}>
-                    Next
-                </Button>
+          <div className="mt-8 flex items-center justify-between gap-3 border-t border-[#E8EFF8] pt-5">
+            <button type="button" onClick={() => goToQuestion(Math.max(0, currentQuestionIndex - 1))} disabled={currentQuestionIndex === 0} className="min-h-11 rounded-xl border border-[#E2EAF5] px-4 text-[15px] font-semibold text-[#3A516F] transition hover:bg-[#F4F7FC] disabled:cursor-not-allowed disabled:opacity-40">Previous</button>
+            {isLastQuestion ? (
+              <button type="button" onClick={handleSubmit} className="min-h-11 rounded-xl bg-[#2E69BF] px-5 text-[15px] font-bold text-white transition hover:bg-[#1E4E90]">Finish quiz</button>
+            ) : (
+              <button type="button" onClick={() => goToQuestion(currentQuestionIndex + 1)} className="min-h-11 rounded-xl bg-[#2E69BF] px-5 text-[15px] font-bold text-white transition hover:bg-[#1E4E90]">Next question</button>
             )}
-        </div>
-        <div className="w-full bg-brand-surface rounded-full h-2.5 mt-6">
-            <div className="bg-[#0055FF] h-2.5 rounded-full" style={{ width: `${((currentQuestionIndex + 1) / quiz.questions.length) * 100}%` }}></div>
-        </div>
-    </Card>
+          </div>
+        </main>
+
+        <aside className="border-t border-[#DCEBE2] bg-[#F5FAF6] px-5 py-5 lg:border-l lg:border-t-0">
+          <p className="text-[13px] font-bold uppercase tracking-[.12em] text-[#60718B]">Questions</p>
+          <div className="mt-3 grid grid-cols-6 gap-2 lg:grid-cols-4">
+            {quiz.questions.map((question, index) => {
+              const isAnswered = userAnswers.has(question.id);
+              const isCurrent = index === currentQuestionIndex;
+              return (
+                <button
+                  key={question.id}
+                  type="button"
+                  onClick={() => goToQuestion(index)}
+                  aria-label={`Go to question ${index + 1}${isAnswered ? ', answered' : ', not answered'}`}
+                  aria-current={isCurrent ? 'step' : undefined}
+                  className={`aspect-square rounded-lg text-[14px] font-bold transition ${isCurrent ? 'bg-[#F3B13F] text-[#172947]' : isAnswered ? 'bg-[#E0EEE5] text-[#235D47]' : 'border border-[#E2EAF5] bg-white text-[#60718B] hover:border-[#B7CCE8]'}`}
+                >{index + 1}</button>
+              );
+            })}
+          </div>
+          <div className="mt-5 space-y-2 text-[13px] text-[#60718B]">
+            <p className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm bg-[#F3B13F]" />Current question</p>
+            <p className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm bg-[#E0EEE5]" />Answered</p>
+            <p className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm border border-[#DAD7D1] bg-white" />Not answered</p>
+          </div>
+          <p className="mt-6 border-t border-[#E2EAF5] pt-4 text-[13px] leading-5 text-[#60718B]">You can move between questions before finishing.</p>
+        </aside>
+      </div>
+    </section>
   );
 };
 

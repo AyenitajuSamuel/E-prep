@@ -49,14 +49,14 @@ const Calendar = ({ highlightedDates = [] }) => {
             </div>
 
             {/* Day Labels */}
-            <div className="grid grid-cols-7 text-center text-sm text-gray-500 mb-2">
+            <div className="grid grid-cols-7 text-center text-base text-gray-500 mb-2">
                 {["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((d) => (
                     <div key={d}>{d}</div>
                 ))}
             </div>
 
             {/* Days Grid */}
-            <div className="grid grid-cols-7 gap-2 text-center text-sm">
+            <div className="grid grid-cols-7 gap-2 text-center text-base">
                 {days.map((dateObj, index) => {
                     const isCurrentMonth = dateObj.isSame(currentMonth, "month");
                     const isToday = isSameDay(dateObj, today);
@@ -68,7 +68,7 @@ const Calendar = ({ highlightedDates = [] }) => {
                     if (!isCurrentMonth) {
                         style += " text-gray-300";
                     } else if (highlighted) {
-                        style += " bg-blue-200 text-blue-600 font-medium";
+                        style += " bg-[#E9EDF0] text-[#142F55] font-medium";
                     } else if (isToday) {
                         style += " bg-black text-white font-medium";
                     } else {

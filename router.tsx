@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { 
   createRouter, 
   createRoute, 
@@ -5,17 +6,54 @@ import {
   Outlet, 
   redirect 
 } from '@tanstack/react-router'
+import { useRouterState } from '@tanstack/react-router'
 import AuthPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
 import QuizFlowPage from './pages/QuizFlowPage';
 import SettingsPage from './pages/SettingsPage';
 import LandingPage from './pages/LandingPage';
 import SubscriptionPage from './pages/SubscriptionPage';
+import PaymentCallbackPage from './pages/PaymentCallbackPage';
+import PaymentDetailsPage from './pages/PaymentDetailsPage';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
-import { Toaster } from 'sonner';
+import { toast, Toaster } from 'sonner';
 import { ProtectedRoute } from './components/protectedRoute';
 import AdminPage from './pages/AdminPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
+import AITutorPage from './pages/AITutorPage';
+import AppNavigation from './components/AppNavigation';
+
+const RoutedContent = () => {
+  const pathname = useRouterState({ select: state => state.location.pathname });
+  const { user, loading } = useAuth();
+  const accessNoticeShownFor = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (loading || !user || user.user_metadata?.onboarding_completed !== false || pathname === '/auth') return;
+    if (accessNoticeShownFor.current === user.id) return;
+
+    const storageKey = `iw-new-user-access-notice:${user.id}`;
+    try {
+      if (window.localStorage.getItem(storageKey)) {
+        accessNoticeShownFor.current = user.id;
+        return;
+      }
+      window.localStorage.setItem(storageKey, 'shown');
+    } catch {
+      // Still show the notice when browser storage is unavailable.
+    }
+
+    accessNoticeShownFor.current = user.id;
+    toast.info('New accounts get 3 days of free access to AI quizzes, PDF quiz tools, and other app features. Past questions are paid per exam and are not included in the trial. After the trial, those other features remain available with any active exam plan.', { duration: 5000 });
+  }, [loading, pathname, user]);
+
+  return (
+    <>
+      {pathname !== '/' && pathname !== '/auth' && <AppNavigation pathname={pathname} />}
+      <Outlet />
+    </>
+  );
+};
 
 
 // 1. Define the Context Interface
@@ -33,7 +71,7 @@ interface MyRouterContext {
 const rootRoute = createRootRouteWithContext<MyRouterContext>()({
   component: () => (
     <AuthProvider>
-      <Outlet />
+      <RoutedContent />
       <Toaster />
     </AuthProvider>
   ),
@@ -63,6 +101,9 @@ const dashboardRoute = createRoute({
 export const quizRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: '/quiz',
+  validateSearch: (search) => ({
+    quizId: typeof search.quizId === 'string' ? search.quizId : undefined,
+  }),
   component: QuizFlowPage,
 });
 
@@ -70,6 +111,12 @@ const settingsRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: '/settings',
   component: SettingsPage,
+});
+
+const aiTutorRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: '/ai-tutor',
+  component: AITutorPage,
 });
 
 const adminRoute = createRoute({
@@ -99,13 +146,31 @@ const subscriptionRoute = createRoute({
   component: SubscriptionPage,
 });
 
+const paymentDetailsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/payment',
+  validateSearch: (search) => ({
+    plan: typeof search.plan === 'string' ? search.plan : undefined,
+    period: typeof search.period === 'string' ? search.period : undefined,
+  }),
+  component: PaymentDetailsPage,
+});
+
+const paymentCallbackRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/payment/callback',
+  component: PaymentCallbackPage,
+});
+
 // 5. Build route tree
 const routeTree = rootRoute.addChildren([
   indexRoute,
-  protectedRoute.addChildren([dashboardRoute, quizRoute, settingsRoute, adminRoute]),
+  protectedRoute.addChildren([dashboardRoute, quizRoute, aiTutorRoute, settingsRoute, adminRoute]),
   authRoute,
   resetPasswordRoute,
   subscriptionRoute,
+  paymentDetailsRoute,
+  paymentCallbackRoute,
 ]);
 
 // 6. Create router

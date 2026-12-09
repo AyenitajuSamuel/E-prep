@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { QuizMode, Topic, QuizSettings } from '../../types';
 import { fetchTopics, fetchQuizData } from '../../services/apiService'; // Assuming this fetches general topics
 import Card from '../ui/Card';
@@ -7,18 +7,21 @@ import BrainCircuitIcon from '../icons/BrainCircuitIcon';
 import BookOpenIcon from '../icons/BookOpenIcon';
 import CloudUploadIcon from '@mui/icons-material/CloudUpload';
 import { v4 as uuidv4 } from 'uuid';
-import Sidebar from '../Sidebar';
 import { FadeInFromBottom } from '../FadeInFromBottom';
+import { useAuth } from '@/contexts/AuthContext';
+import { BillingAccess, EXAM_LABELS, getBillingAccess, normalizeExamType } from '@/services/billingService';
+import ExamLogo, { examOptions } from '@/components/ExamLogo';
 
 interface QuizSetupProps {
   onStartQuiz: (settings: QuizSettings) => void;
 }
 
 const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
+  const { user } = useAuth();
   const [mode, setMode] = useState<QuizMode>(QuizMode.PAST_QUESTIONS);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [selectedTopic, setSelectedTopic] = useState<string>('');
-  const [quizzData, setQuizData] = useState<[]>([]);
+  const [quizzData, setQuizData] = useState<any[]>([]);
   const [numQuestions, setNumQuestions] = useState<number>(10); // Default to 10 questions
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isUploadingPdf, setIsUploadingPdf] = useState<boolean>(false);
@@ -30,16 +33,48 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
   const [selectedExamType, setSelectedExamType] = useState<string>('');
   const [selectedSubject, setSelectedSubject] = useState<string>('');
   const [selectedYear, setSelectedYear] = useState<string>('');
-  const [availableSubjects, setAvailableSubjects] = useState<number[]>([]);
+  const [availableSubjects, setAvailableSubjects] = useState<string[]>([]);
   const [availableYears, setAvailableYears] = useState<number[]>([]); // Changed to number[] to match quizData
+  const [billingAccess, setBillingAccess] = useState<BillingAccess | null>(null);
+  const [billingLoading, setBillingLoading] = useState(true);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState('');
+  const hasOtherFeatureAccess = Boolean(billingAccess?.trialActive || billingAccess?.hasPaidAccess);
 
   const uniqueExamTypes = [
     ...new Set(quizzData?.flatMap((item) => item.examType) || [])
   ];
+  const selectedExamKey = selectedExamType.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  const selectedExamLogo = examOptions.find(exam => exam.label.toLowerCase() === selectedExamType.trim().toLowerCase())
+    ?? examOptions.find(exam => exam.id.replace(/-/g, '_') === selectedExamKey || (exam.id === 'jamb' && selectedExamKey === 'utme'));
+
+  const loadExamCatalog = useCallback(async () => {
+    setCatalogLoading(true);
+    setCatalogError('');
+    try {
+      await fetchQuizData(setQuizData);
+    } catch (error) {
+      setQuizData([]);
+      setCatalogError(error instanceof Error ? error.message : 'Could not load exam options. Please try again.');
+    } finally {
+      setCatalogLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    fetchQuizData(setQuizData);
-  }, [])
+    void loadExamCatalog();
+  }, [loadExamCatalog]);
+
+  useEffect(() => {
+    if (!user) {
+      setBillingLoading(false);
+      return;
+    }
+    getBillingAccess(user.id, user.created_at)
+      .then(setBillingAccess)
+      .catch(error => console.error('Could not load billing access:', error))
+      .finally(() => setBillingLoading(false));
+  }, [user]);
 
   useEffect(() => {
     if (!quizzData) return;
@@ -166,6 +201,12 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
         alert('Please select an exam type, subject, year, and number of questions.');
         return;
       }
+      const canonicalExam = normalizeExamType(selectedExamType);
+      if (!canonicalExam || !billingAccess?.activeExams[canonicalExam]) {
+        const exam = canonicalExam ?? 'jamb';
+        window.location.assign(`/subscription?exam=${encodeURIComponent(exam)}`);
+        return;
+      }
       onStartQuiz({ id: quizId, selectedExamType, selectedSubject, selectedYear, mode, numQuestions });
     } else if (mode === QuizMode.AI_GENERATED) {
       if (!selectedTopic || !numQuestions) {
@@ -191,9 +232,10 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
     icon: React.ReactNode;
     label: string;
   }
-  const ModeButton: React.FC<ModeButtonProps> = ({ value, icon, label }) => (
+  const ModeButton: React.FC<ModeButtonProps & { disabled?: boolean }> = ({ value, icon, label, disabled = false }) => (
     <button
       type="button"
+      disabled={disabled}
       onClick={() => {
         setMode(value);
         // Reset PDF state when switching modes
@@ -202,81 +244,81 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
           setPdfContentId(null);
         }
       }}
-      className={`flex-1 p-4 rounded-lg transition-all duration-300 flex flex-col items-center gap-2 border-2 ${mode === value
-        ? 'bg-[#0055FF]/20 border-[#0055FF]'
-        : 'bg-transparent border-[#0055FF] hover:bg-[#0055FF]/20'
-        }`}
+      aria-pressed={mode === value}
+      className={`quiz-source-option${mode === value ? ' is-selected' : ''}`}
     >
-      {icon}
-      <span className="font-semibold text-[#0055FF]">{label}</span>
+      <span className="quiz-source-option-icon">{icon}</span>
+      <span className="quiz-source-option-label">{label}</span>
+      <span className="quiz-source-option-indicator" aria-hidden="true" />
     </button>
   );
 
-  const images = [
-    "/img1.jpg",
-    "/img2.jpg",
-    "/img3.jpg",
-    "/img4.jpg",
-    "/img5.jpg"
-  ];
-
-  const [index, setIndex] = useState(0);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setIndex((prevIndex) => (prevIndex + 1) % images.length);
-    }, 10000); // Change every 3 seconds
-
-    return () => clearInterval(interval);
-  }, []);
-
   return (
-    <div className=' bg-[#02000D]'>
-      <Sidebar screen={"quiz"} />
-      <div className=' min-h-[100vh] w-[100vw] flex flex-col-reverse lg:flex-row items-center justify-between max-sm:pt-[100px] px-[2.5%] bg-gradient-to-b to-transparent via-transparent from-[#0055FF]/10'>
-        <div className=' w-[100%] lg:w-[70%] flex flex-row items-end justify-end'>
-          <div className=' lg:w-[60%]'>
+    <div className='quiz-setup-shell min-h-screen bg-[#F4F7FC] text-[#172947]'>
+      <div className='min-h-screen px-4 pb-10 pt-6 sm:px-7 lg:px-8 lg:pt-8'>
+        <div className='mx-auto w-full max-w-[1080px]'>
+          <header className="mb-5 flex items-end justify-between gap-3">
+            <div><h1 className="text-[28px] font-semibold leading-tight text-[#172947] sm:text-[32px]">Choose what to work on</h1><p className="mt-1 text-[16px] text-[#60718B]">Pick a source, then set up your questions.</p></div>
+          </header>
+          <div className="grid items-start gap-3 lg:grid-cols-[1.5fr_.65fr]">
             <FadeInFromBottom>
-              <Card className="w-full h-fit my-auto max-w-2xl mx-auto p-6 md:p-8 gridBg">
-                <h2 className="text-3xl font-bold text-center mb-2 bg-clip-text text-white">
-                  Create a New Quiz
-                </h2>
-                <p className="text-center text-gray-400 mb-8">Choose your challenge and prove your knowledge.</p>
+              <Card className="w-full h-fit rounded-2xl border border-[#E2EAF5] p-4 shadow-none sm:p-6">
 
-                <form onSubmit={handleSubmit} className="space-y-6">
+                {!billingLoading && billingAccess?.trialActive && (
+                  <div className="mb-4 rounded-xl border border-[#EAF2FC] bg-[#EAF2FC] p-3 text-[16px] leading-5 text-[#574F65]">
+                    Free app features are available until {billingAccess.trialEndsAt.toLocaleString()}. Past questions require a plan for each exam.
+                  </div>
+                )}
+                {!billingLoading && !billingAccess?.trialActive && !billingAccess?.hasPaidAccess && (
+                  <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[16px] leading-5 text-amber-900">
+                    Your 3-day free access has ended. Choose an exam plan to continue using AI, PDF, and other app features; each past-question exam is purchased separately.
+                    <a href="/subscription" className="ml-2 font-semibold underline">See plans</a>
+                  </div>
+                )}
+
+                <form onSubmit={handleSubmit} className="space-y-4">
                   <div>
-                    <label className="block text-lg font-semibold mb-3 text-white">1. Select Quiz Mode</label>
-                    <div className="flex gap-4">
-                      <ModeButton value={QuizMode.PAST_QUESTIONS} icon={<BookOpenIcon className="w-8 h-8 text-[#0055FF]" />} label="Past Questions" />
-                      <ModeButton value={QuizMode.AI_GENERATED} icon={<BrainCircuitIcon className="w-8 h-8 text-[#0055FF]" />} label="AI Generated" />
-                      <ModeButton value={QuizMode.PDF_UPLOAD} icon={<CloudUploadIcon className="w-8 h-8 text-[#0055FF]" />} label="PDF Upload" />
+                    <p id="quiz-source-label" className="mb-2.5 block text-[15px] font-semibold text-[#172947]">Choose your question source</p>
+                    <div className="quiz-source-options" role="group" aria-labelledby="quiz-source-label">
+                      <ModeButton value={QuizMode.PAST_QUESTIONS} icon={<BookOpenIcon className="h-4 w-4" />} label="Past questions" />
+                      <ModeButton value={QuizMode.AI_GENERATED} icon={<BrainCircuitIcon className="h-4 w-4" />} label="Build from a topic" disabled={billingLoading || !hasOtherFeatureAccess} />
+                      <ModeButton value={QuizMode.PDF_UPLOAD} icon={<CloudUploadIcon sx={{ fontSize: 17 }} />} label="Use a PDF" disabled={billingLoading || !hasOtherFeatureAccess} />
                     </div>
                   </div>
 
                   {mode === QuizMode.PAST_QUESTIONS && (
-                    <div className="space-y-4">
+                    <div className="space-y-3">
                       <div>
-                        <label onClick={() => console.log(quizzData)} htmlFor="examType" className="block text-lg font-semibold mb-3 text-white">2. Choose an Exam Type</label>
+                        <label htmlFor="examType" className="mb-1.5 block text-[16px] font-semibold text-[#172947]">2. Choose an Exam Type</label>
+                        {catalogLoading && <p className="mb-2 rounded-xl bg-[#F2F5FC] px-3 py-2.5 text-[15px] text-[#5C6680]" role="status">Loading exam options…</p>}
+                        {!catalogLoading && catalogError && <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F0D9D5] bg-[#FFF8F7] px-3 py-2.5 text-[15px] text-[#8C3D34]" role="alert"><span>{catalogError}</span><button type="button" onClick={() => void loadExamCatalog()} className="rounded-lg px-2 py-1 font-bold text-[#8C3D34] underline underline-offset-2">Try again</button></div>}
+                        {!catalogLoading && !catalogError && uniqueExamTypes.length === 0 && <p className="mb-2 rounded-xl border border-[#E2EAF5] bg-[#FAF9F7] px-3 py-2.5 text-[15px] text-[#60718B]" role="status">No exam options are available right now.</p>}
                         <select
                           id="examType"
                           value={selectedExamType}
                           onChange={handleExamTypeChange}
-                          className="w-full p-3 bg-transparent text-[#0055FF] border border-[#0055FF] rounded-lg focus:ring-2 focus:ring-[#0055FF] focus:border-none outline-none"
+                          disabled={catalogLoading || uniqueExamTypes.length === 0}
+                          aria-busy={catalogLoading}
+                          className="w-full rounded-xl border border-[#E2EAF5] bg-white px-3 py-2.5 text-[16px] text-slate-800 outline-none focus:border-[#2E69BF] focus:ring-2 focus:ring-[#EAF2FC]"
                         >
-                          <option value="" disabled>Select Exam Type</option>
+                          <option value="" disabled>{catalogLoading ? 'Loading exam types…' : 'Select Exam Type'}</option>
 
-                          {uniqueExamTypes.map((type) => (
-                            <option key={type} value={type}>
-                              {type}
-                            </option>
-                          ))}
+                          {uniqueExamTypes.map((type) => {
+                            const exam = normalizeExamType(type);
+                            const unlocked = Boolean(exam && billingAccess?.activeExams[exam]);
+                            return <option key={type} value={type} disabled={!unlocked}>{type}{unlocked ? '' : ' · locked'}</option>;
+                          })}
                         </select>
+                        {selectedExamLogo && <div className="mt-3 flex items-center gap-3 rounded-xl border border-[#D6E9DC] bg-[#F0F7F2] px-3 py-2"><ExamLogo exam={selectedExamLogo} /><span className="text-[14px] font-semibold text-[#285D48]">{selectedExamLogo.label} practice</span></div>}
+                        <p className="mt-1.5 text-[16px] text-slate-500">
+                          Past questions are paid per exam. <a href={`/subscription${normalizeExamType(selectedExamType) ? `?exam=${normalizeExamType(selectedExamType)}` : ''}`} className="text-[#172947] underline">Choose or renew an exam plan</a>.
+                        </p>
                       </div>
 
                       <div>
-                        <label htmlFor="subject" className="block text-lg font-semibold mb-3 text-white">3. Choose a Subject</label>
+                        <label htmlFor="subject" className="mb-1.5 block text-[16px] font-semibold text-[#172947]">3. Choose a Subject</label>
                         <select
-                          className="w-full p-3 bg-transparent text-[#0055FF] border border-[#0055FF] rounded-lg focus:ring-2 focus:ring-[#0055FF] focus:border-none outline-none"
+                          className="w-full rounded-xl border border-[#E2EAF5] bg-white px-3 py-2.5 text-[16px] text-slate-800 outline-none focus:border-[#2E69BF] focus:ring-2 focus:ring-[#EAF2FC]"
                           value={selectedSubject}
                           onChange={(e) => setSelectedSubject(e.target.value)}
                           disabled={!selectedExamType} // Disable if no exam type is selected
@@ -292,12 +334,12 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
                       </div>
 
                       <div>
-                        <label htmlFor="year" className="block text-lg font-semibold mb-3 text-white">{selectedExamType === "Common Entrance"? "4. Choose a Sample": "4. Choose a Year"}</label>
+                        <label htmlFor="year" className="mb-1.5 block text-[16px] font-semibold text-[#172947]">{selectedExamType === "Common Entrance"? "4. Choose a Sample": "4. Choose a Year"}</label>
                         <select
                           id="year"
                           value={selectedYear}
                           onChange={handleYearChange}
-                          className="w-full p-3 bg-transparent text-[#0055FF] border border-[#0055FF] rounded-lg focus:ring-2 focus:ring-[#0055FF] focus:border-none outline-none"
+                          className="w-full rounded-xl border border-[#E2EAF5] bg-white px-3 py-2.5 text-[16px] text-slate-800 outline-none focus:border-[#2E69BF] focus:ring-2 focus:ring-[#EAF2FC]"
                         >
                           <option value="" disabled>{selectedExamType === "Common Entrance"? "Select Sample": "Select Year"}</option>
                           {availableYears.length > 0 ? (
@@ -314,7 +356,7 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
 
                   {mode === QuizMode.AI_GENERATED && (
                     <div>
-                      <label htmlFor="topic" className="block text-lg font-semibold mb-3 text-white">2. Choose a Subject/Topic</label>
+                    <label htmlFor="topic" className="mb-1.5 block text-[16px] font-semibold text-[#172947]">2. Choose a Subject/Topic</label>
                       {isLoading ? (
                         <div className="w-full h-12 bg-gray-200 rounded-lg animate-pulse"></div>
                       ) : (
@@ -322,7 +364,7 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
                           id="topic"
                           value={selectedTopic}
                           onChange={(e) => setSelectedTopic(e.target.value)}
-                          className="w-full p-3 bg-transparent text-[#0055FF] border border-[#0055FF] rounded-lg focus:ring-2 focus:ring-[#0055FF] focus:border-none outline-none"
+                          className="w-full p-3 bg-white text-slate-800 border border-slate-200 rounded-lg focus:ring-2 focus:ring-[#EAF2FC] focus:border-[#2E69BF] outline-none"
                         >
                           {topics.map(topic => (
                             <option key={topic.id} value={topic.id}>{topic.name}</option>
@@ -330,35 +372,35 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
                         </select>
                       )}
                       {!isLoading && topics.length === 0 && (
-                        <p className="mt-2 text-sm text-red-600">No topics available. Please check your API connection.</p>
+                        <p className="mt-2 text-base text-red-600">No topics available. Please check your API connection.</p>
                       )}
                     </div>
                   )}
 
                   {mode === QuizMode.PDF_UPLOAD && (
                     <div>
-                      <label htmlFor="pdfUpload" className="block text-lg font-semibold mb-3 text-white">2. Upload your PDF</label>
+                    <label htmlFor="pdfUpload" className="mb-1.5 block text-[16px] font-semibold text-[#172947]">2. Upload your PDF</label>
                       <input
                         type="file"
                         id="pdfUpload"
                         accept=".pdf"
                         onChange={handlePdfUpload}
                         disabled={isUploadingPdf}
-                        className="w-full p-3 bg-transparent text-[#0055FF] border border-[#0055FF] rounded-lg focus:ring-2 focus:ring-[#0055FF] focus:border-none outline-none file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-[#0055FF] file:text-white hover:file:bg-[#0055FF]/80"
+                        className="w-full p-3 bg-white text-slate-700 border border-slate-200 rounded-lg focus:ring-2 focus:ring-[#EAF2FC] focus:border-[#2E69BF] outline-none file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-base file:font-semibold file:bg-[#2E69BF] file:text-white hover:file:bg-[#1E4E90]"
                       />
-                      {isUploadingPdf && <p className="mt-2 text-sm text-gray-500">Uploading "{uploadedFileName}"...</p>}
+                      {isUploadingPdf && <p className="mt-2 text-base text-gray-500">Uploading "{uploadedFileName}"...</p>}
                       {!isUploadingPdf && uploadedFileName && pdfContentId && (
-                        <p className="mt-2 text-sm text-green-600">Successfully uploaded: "{uploadedFileName}". Ready to generate questions!</p>
+                        <p className="mt-2 text-base text-green-600">Successfully uploaded: "{uploadedFileName}". Ready to generate questions!</p>
                       )}
                       {!isUploadingPdf && uploadedFileName && !pdfContentId && (
-                        <p className="mt-2 text-sm text-red-600">Failed to process PDF: "{uploadedFileName}".</p>
+                        <p className="mt-2 text-base text-red-600">Failed to process PDF: "{uploadedFileName}".</p>
                       )}
                     </div>
                   )}
 
                   {/* Number of Questions slider - now for all modes */}
                   <div className={`${mode === QuizMode.PAST_QUESTIONS && "hidden"}`}>
-                    <label htmlFor="numQuestions" className="block text-lg font-semibold mb-3 text-white">Number of Questions: <span className="text-[#0055FF] font-bold">{numQuestions}</span></label>
+                    <label htmlFor="numQuestions" className="mb-2 block text-[16px] font-semibold text-[#172947]">Number of Questions: <span className="text-[#172947] font-bold">{numQuestions}</span></label>
                     <input
                       type="range"
                       id="numQuestions"
@@ -367,15 +409,17 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
                       step="1"
                       value={numQuestions}
                       onChange={(e) => setNumQuestions(parseInt(e.target.value, 10))}
-                      className="w-full h-2 bg-gray-400 rounded-lg appearance-none cursor-pointer accent-[#0055FF]"
+                      className="w-full h-2 bg-gray-400 rounded-lg appearance-none cursor-pointer accent-[#2E69BF]"
                     />
                   </div>
 
                   <Button
                     type="submit"
-                    className="w-full !py-4 text-lg"
+                    className="w-full !rounded-xl !py-3 text-[16px]"
                     disabled={
                       isLoading ||
+                      billingLoading ||
+                      ((mode === QuizMode.AI_GENERATED || mode === QuizMode.PDF_UPLOAD) && !hasOtherFeatureAccess) ||
                       isUploadingPdf ||
                       (mode === QuizMode.PDF_UPLOAD && !pdfContentId) || // Must have PDF uploaded for PDF mode
                       (mode === QuizMode.PAST_QUESTIONS && (!selectedExamType || !selectedSubject || !selectedYear)) || // Must have selections for Past Questions
@@ -387,12 +431,26 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
                 </form>
               </Card>
             </FadeInFromBottom>
+            <aside className="hidden lg:block">
+              <div className="quiz-setup-summary sticky top-24 rounded-2xl border border-[#E2EAF5] bg-white p-5">
+                <p className="text-[13px] font-bold uppercase tracking-[.14em] text-[#2E69BF]">Your setup</p>
+                <h2 className="mt-2 text-[19px] font-semibold leading-tight text-[#172947]">Ready when you are.</h2>
+                <p className="mt-2 text-[15px] leading-5 text-[#60718B]">Answer one question at a time and review your score at the end.</p>
+                <div className="mt-4 divide-y divide-[#E2EAF5] border-y border-[#E2EAF5] text-[14px]">
+                  <div className="flex justify-between gap-3 py-2.5"><span className="text-[#60718B]">Source</span><span className="text-right font-semibold text-[#172947]">{mode === QuizMode.PAST_QUESTIONS ? 'Past questions' : mode === QuizMode.AI_GENERATED ? 'Topic quiz' : 'Uploaded PDF'}</span></div>
+                  {mode === QuizMode.PAST_QUESTIONS ? <>
+                    <div className="flex justify-between gap-3 py-2.5"><span className="text-[#60718B]">Exam</span><span className="text-right font-semibold text-[#172947]">{selectedExamType || 'Choose an exam'}</span></div>
+                    <div className="flex justify-between gap-3 py-2.5"><span className="text-[#60718B]">Subject</span><span className="text-right font-semibold text-[#172947]">{selectedSubject || 'Choose a subject'}</span></div>
+                    <div className="flex justify-between gap-3 py-2.5"><span className="text-[#60718B]">Year</span><span className="text-right font-semibold text-[#172947]">{selectedYear || 'Choose a year'}</span></div>
+                  </> : <div className="flex justify-between gap-3 py-2.5"><span className="text-[#60718B]">Questions</span><span className="font-semibold text-[#172947]">{numQuestions}</span></div>}
+                </div>
+              </div>
+            </aside>
+          </div>
           </div>
         </div>
 
-        <div className=' w-[95%] lg:w-[20%] h-[30vh] lg:h-[80vh] bg-red-500 max-sm:mb-[20px]' style={{ backgroundImage: `url(${images[index]})` }}></div>
       </div>
-    </div>
   );
 };
 

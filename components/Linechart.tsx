@@ -156,8 +156,8 @@ const BarChart = ({ dataPoints }) => {
 
     // ⭐ Dynamic bar colors based on score
     const barColors = recent.map(score => {
-        if (score >= 70) return '#2ECC71';     // green
-        if (score >= 60) return '#A3E4D7'; // mint green
+        if (score >= 70) return '#3768FF';
+        if (score >= 60) return '#AFC4FF';
         if (score >= 50) return '#F39C12'; // yellow
         if (score >= 40) return '#D35400'; //orange
         return '#E74C3C';                      // red
@@ -193,4 +193,3 @@ const BarChart = ({ dataPoints }) => {
 };
 
 export default BarChart;
-

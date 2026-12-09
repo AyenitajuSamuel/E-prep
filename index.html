@@ -3,30 +3,38 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>iWanPass - AI Exam Prep</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Kodchasan:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script>
       tailwind.config = {
         theme: {
           extend: {
             fontFamily: {
-              sans: ['Poppins', 'sans-serif'],
+              sans: ['DM Sans', 'sans-serif'],
+              display: ['Kodchasan', 'DM Sans', 'sans-serif'],
+            },
+            fontSize: {
+              xs: '0.8125rem',
+              sm: '0.9375rem',
+              base: '1.0625rem',
             },
             colors: {
-              'brand-primary': '#00F5A0',
-              'brand-secondary': '#00D9E5',
-              'brand-bg': '#0D1117',
-              'brand-surface': '#161B22',
-              'brand-border': 'rgba(255, 255, 255, 0.1)',
+              'brand-primary': '#2E69BF',
+              'brand-secondary': '#EAF2FC',
+              'brand-bg': '#F4F7FC',
+              'brand-surface': '#FFFFFF',
+              'brand-border': '#E2EAF5',
+              'brand-ink': '#172947',
             },
             boxShadow: {
-                'glow-primary': '0 0 15px rgba(0, 245, 160, 0.2)',
-                'glow-secondary': '0 0 15px rgba(0, 217, 229, 0.2)',
+                'glow-primary': '0 8px 24px rgba(46, 105, 191, 0.14)',
+                'glow-secondary': '0 8px 24px rgba(234, 242, 252, 0.8)',
             }
           }
         }
@@ -44,7 +52,7 @@
 }
 </script>
 </head>
-<body class="bg-brand-bg text-gray-200 antialiased">
+<body class="bg-brand-bg text-[#172947] antialiased">
 <div id="root"></div>
 <script type="module" src="/index.tsx"></script>
 </body>

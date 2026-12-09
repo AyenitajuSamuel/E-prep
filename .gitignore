@@ -8,6 +8,8 @@ pnpm-debug.log*
 lerna-debug.log*
 .env*
 !.env.example
+supabase/.temp/
+.impeccable/
 
 node_modules
 dist

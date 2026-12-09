@@ -1,16 +1,15 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import { v4 as uuidv4 } from 'uuid';
 import QuizSetup from '../components/quiz/QuizSetup';
 import QuizPlayer from '../components/quiz/QuizPlayer';
 import QuizResults from '../components/quiz/QuizResults';
 import { Quiz, QuizSettings, UserAnswer, QuizResult, QuizMode, Question } from '../types';
 import { transformQuestions } from '@/helper/transformQuestions';
-import { quizRoute } from '@/router';
 import { generateQuizQuestionsFromPdf, generateQuizQuestionsFromTopic } from '../services/geminiService'; // Assuming you put both functions here
 import LoaderIcon from '../components/icons/LoaderIcon';
-import { fetchAlocQuestions } from '../services/alocApiService';
 import { supabase } from '../integrations/supabase/client';
+import { normalizeExamType } from '@/services/billingService';
 
 type QuizFlowState = 'setup' | 'loading' | 'playing' | 'results';
 
@@ -24,7 +23,7 @@ const QuizFlowPage: React.FC<QuizFlowPageProps> = ({ onBackToDashboard }) => {
   const [quizResult, setQuizResult] = useState<QuizResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
- const { quizId } = quizRoute.useSearch();
+ const { quizId } = useSearch({ strict: false }) as { quizId?: string };
 // const quizId = searchParams.get("quizId");
 
 const handleLoadHistory = async (quizAttemptId: string) => {
@@ -102,11 +101,14 @@ const handleLoadHistory = async (quizAttemptId: string) => {
       if (settings.mode === QuizMode.PAST_QUESTIONS) {
           console.log(settings, 'settings in past questions');
         // questions = await fetchPastQuestions(settings.topic.id, settings.numQuestions);
-              const fetchedQuestions = await fetchAlocQuestions({
-          subject: settings.selectedSubject,
-          year: parseInt(settings.selectedYear, 10),
-          type: settings.selectedExamType
+        const { data: fetchedQuestions, error: fetchError } = await supabase.functions.invoke('fetch-past-questions', {
+          body: {
+            subject: settings.selectedSubject,
+            year: settings.selectedYear,
+            examType: settings.selectedExamType,
+          },
         });
+        if (fetchError) throw new Error(fetchError.message || 'Could not verify exam access or load questions.');
         console.log(fetchedQuestions, 'fetchedQuestions');
   const transformed = transformQuestions(fetchedQuestions);
   console.log(transformed, 'transformed');
@@ -197,7 +199,7 @@ const handleLoadHistory = async (quizAttemptId: string) => {
 
     if (currentQuiz.settings.mode === QuizMode.PAST_QUESTIONS) {
       subjectNameForDB = currentQuiz.settings.selectedSubject!;
-      examTypeForDB = currentQuiz.settings.selectedExamType!.toLowerCase();
+      examTypeForDB = normalizeExamType(currentQuiz.settings.selectedExamType!) ?? currentQuiz.settings.selectedExamType!.toLowerCase();
       modeForDB = 'past';
     } else if (currentQuiz.settings.mode === QuizMode.AI_GENERATED) {
       subjectNameForDB = currentQuiz.settings.topic!.name;
@@ -309,7 +311,7 @@ setFlowState("results");
       case 'loading':
         return (
           <div className="flex flex-col items-center justify-center h-96">
-            <LoaderIcon className="w-16 h-16 animate-spin text-[#0055FF]" />
+            <LoaderIcon className="w-16 h-16 animate-spin text-[#172947]" />
             <p className="mt-4 text-xl text-gray-700">Generating your quiz...</p>
           </div>
         );
@@ -328,19 +330,21 @@ setFlowState("results");
   }
 }, [quizId]);
   return (
-    <div className=" bg-gradient-to-b to-transparent via-transparent from-[#0055FF]/10">
+    <div className="ui-page quiz-flow-page min-h-screen">
+      <div className={`study-main ${flowState === 'setup' ? '' : 'min-h-screen px-4 pb-12 pt-6 sm:px-7 lg:px-8 lg:pt-8'}`}>
       {flowState !== 'setup' && (
-        <button onClick={handleBackToDashboard} className="mb-6 text-[#0055FF] hover:text-[#0055FF]/60 transition-colors px-[20px] py-[15px]">
+        <button onClick={handleBackToDashboard} className="mb-6 inline-flex items-center gap-2 rounded-lg px-3 py-2 text-base font-semibold text-[#172947] hover:bg-[#EAF2FC] transition-colors">
           &larr; Back to Dashboard
         </button>
       )}
       {error && (
-        <div className="bg-red-500/20 border border-red-500 text-red-700 px-4 py-3 rounded-lg relative mb-6" role="alert">
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg relative mb-6" role="alert">
           <strong className="font-bold">Error: </strong>
           <span className="block sm:inline">{error}</span>
         </div>
       )}
       {renderContent()}
+      </div>
     </div>
   );
 };
