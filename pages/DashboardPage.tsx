@@ -14,6 +14,7 @@ import LineChart from '@/components/Linechart';
 import SchoolIcon from '@mui/icons-material/School';
 import Calendar from '@/components/Calendar';
 import { authApi } from '@/services/authApi';
+import { prefetchQuizCatalog } from '@/services/apiService';
 
 const StatCard: React.FC<{ value: string | number; label: string; icon: string }> = ({ value, label, icon }) => (
   <Card className="p-6 flex items-center justify-center gridBg mr-[10px] w-[170px] max-sm:w-[95vw] min-h-[208px]">
@@ -56,6 +57,7 @@ const DashboardPage = () => {
 
     loadProfile();
     loadStats(); // Call loadStats here to ensure streak is updated on dashboard load
+    prefetchQuizCatalog();
     authApi<{ membership: { active: boolean; paidActive: boolean; trialActive: boolean; trialEligible: boolean; trialEndsAt: string | null; paidUntil: string | null } }>('/api/quiz/access')
       .then(result => setMembership(result.membership))
       .catch(() => setMembership(null));
