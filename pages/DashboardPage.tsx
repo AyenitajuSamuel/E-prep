@@ -7,9 +7,11 @@ import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
+import { authApi } from '@/services/authApi';
 import ExamLogo, { examOptions } from '@/components/ExamLogo';
 
 type QuizRow = { id: string; score: number | null; created_at: string; subject: string | null; exam?: string | null };
+type Membership = { active: boolean; paidActive: boolean; trialActive: boolean; trialEligible: boolean; trialEndsAt: string | null; paidUntil: string | null };
 const EXAMS = ['Common Entrance', 'JAMB', 'WAEC', 'NECO', 'Junior WAEC', 'Post-UTME'];
 const SUBJECTS = ['Mathematics', 'English', 'Biology', 'Chemistry', 'Physics', 'Economics', 'Government', 'Literature', 'Further Maths', 'Geography'];
 
@@ -17,6 +19,7 @@ const DashboardPage = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [profile, setProfile] = useState<any>(null);
+  const [membership, setMembership] = useState<Membership | null>(null);
   const [quizzes, setQuizzes] = useState<QuizRow[]>([]);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [step, setStep] = useState(0);
@@ -48,6 +51,9 @@ const DashboardPage = () => {
       setQuizzes((quizResult.data ?? []) as QuizRow[]);
     };
     void load();
+    authApi<{ membership: Membership }>('/api/quiz/access')
+      .then(result => { if (active) setMembership(result.membership); })
+      .catch(() => { if (active) setMembership(null); });
     return () => { active = false; };
   }, [user, navigate]);
 
@@ -109,8 +115,10 @@ const DashboardPage = () => {
             <div className="dashboard-practice-copy">
               <h2 id="dashboard-practice-title">Ready for your next practice?</h2>
               <p>{exam ? `Continue preparing for ${exam} with a focused practice session.` : 'Choose an exam, subject, and year to open a set of past questions.'}</p>
+              {membership?.trialActive && <p className="mt-2 text-sm">Starter access ends {new Date(membership.trialEndsAt!).toLocaleDateString('en-NG')}. <Link to="/subscription" className="font-semibold underline">View Student Pro plans</Link></p>}
+              {membership && !membership.active && <p className="mt-2 text-sm">Your Starter access has ended. <Link to="/subscription" className="font-semibold underline">Choose a plan to continue</Link>.</p>}
               <div className="dashboard-actions">
-                <Link to="/quiz" className="dashboard-primary-action">Start practising <ArrowForwardRoundedIcon sx={{ fontSize: 17 }} /></Link>
+                <Link to={membership && !membership.active ? '/subscription' : '/quiz'} className="dashboard-primary-action">{membership && !membership.active ? 'View plans' : 'Start practising'} <ArrowForwardRoundedIcon sx={{ fontSize: 17 }} /></Link>
                 <button type="button" onClick={openOnboarding} className="dashboard-secondary-action">Edit study plan</button>
               </div>
             </div>
@@ -133,7 +141,7 @@ const DashboardPage = () => {
                 <div><h2 id="dashboard-progress-title">Score progress</h2><p>Scores from your recent completed quizzes</p></div>
                 {scoredQuizzes.length > 0 && <span className="dashboard-latest-score">Latest <strong>{latestScore}%</strong></span>}
               </header>
-              {scoredQuizzes.length ? <>
+              {membership?.paidActive && scoredQuizzes.length ? <>
                 <div className="dashboard-goal-progress">
                   <div><span>Recent average</span><strong>{average}%</strong><span className="dashboard-goal-label">Goal: {targetScore}%</span></div>
                   <div className="dashboard-score-meter" role="progressbar" aria-label="Recent average toward score goal" aria-valuemin={0} aria-valuemax={targetScore} aria-valuenow={Math.min(average, targetScore)}>
@@ -149,7 +157,7 @@ const DashboardPage = () => {
                   </svg>
                 </div>
                 <div className="dashboard-chart-labels"><span>Earlier</span><span>Recent</span></div>
-              </> : <div className="dashboard-empty dashboard-progress-empty"><h3>Your score history starts with a quiz.</h3><p>Complete a practice session to see your recent results here.</p></div>}
+              </> : membership?.paidActive ? <div className="dashboard-empty dashboard-progress-empty"><h3>Your score history starts with a quiz.</h3><p>Complete a practice session to see your recent results here.</p></div> : <div className="dashboard-empty dashboard-progress-empty"><h3>Progress analytics are part of Student Pro.</h3><p>Upgrade to track your recent scores and progress toward your goal.</p><Link to="/subscription" className="dashboard-text-action">View plans <ArrowForwardRoundedIcon sx={{ fontSize: 16 }} /></Link></div>}
             </section>
 
             <section className="ui-panel dashboard-panel dashboard-priorities" aria-labelledby="dashboard-priorities-title">

@@ -8,8 +8,7 @@ import BookOpenIcon from '../icons/BookOpenIcon';
 import CloudUploadIcon from '@mui/icons-material/CloudUpload';
 import { v4 as uuidv4 } from 'uuid';
 import { FadeInFromBottom } from '../FadeInFromBottom';
-import { useAuth } from '@/contexts/AuthContext';
-import { BillingAccess, EXAM_LABELS, getBillingAccess, normalizeExamType } from '@/services/billingService';
+import { authApi } from '@/services/authApi';
 import ExamLogo, { examOptions } from '@/components/ExamLogo';
 
 interface QuizSetupProps {
@@ -17,7 +16,10 @@ interface QuizSetupProps {
 }
 
 const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
-  const { user } = useAuth();
+  type QuizAccess = {
+    membership: { active: boolean; paidActive: boolean; trialActive: boolean; trialEligible: boolean; trialEndsAt: string | null };
+    starterSubjects: Record<string, string>;
+  };
   const [mode, setMode] = useState<QuizMode>(QuizMode.PAST_QUESTIONS);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [selectedTopic, setSelectedTopic] = useState<string>('');
@@ -35,11 +37,11 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
   const [selectedYear, setSelectedYear] = useState<string>('');
   const [availableSubjects, setAvailableSubjects] = useState<string[]>([]);
   const [availableYears, setAvailableYears] = useState<number[]>([]); // Changed to number[] to match quizData
-  const [billingAccess, setBillingAccess] = useState<BillingAccess | null>(null);
+  const [access, setAccess] = useState<QuizAccess | null>(null);
   const [billingLoading, setBillingLoading] = useState(true);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState('');
-  const hasOtherFeatureAccess = Boolean(billingAccess?.trialActive || billingAccess?.hasPaidAccess);
+  const hasOtherFeatureAccess = Boolean(access?.membership.paidActive);
 
   const uniqueExamTypes = [
     ...new Set(quizzData?.flatMap((item) => item.examType) || [])
@@ -66,15 +68,13 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
   }, [loadExamCatalog]);
 
   useEffect(() => {
-    if (!user) {
-      setBillingLoading(false);
-      return;
-    }
-    getBillingAccess(user.id, user.created_at)
-      .then(setBillingAccess)
+    let active = true;
+    authApi<QuizAccess>('/api/quiz/access')
+      .then(result => { if (active) setAccess(result); })
       .catch(error => console.error('Could not load billing access:', error))
-      .finally(() => setBillingLoading(false));
-  }, [user]);
+      .finally(() => { if (active) setBillingLoading(false); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (!quizzData) return;
@@ -196,15 +196,27 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (!access) {
+      alert('Your study access could not be checked. Please try again.');
+      return;
+    }
+    if (!access.membership.active) {
+      window.location.assign('/subscription');
+      return;
+    }
+    if (mode !== QuizMode.PAST_QUESTIONS && !access.membership.paidActive) {
+      window.location.assign('/subscription');
+      return;
+    }
+
     if (mode === QuizMode.PAST_QUESTIONS) {
       if (!selectedExamType || !selectedSubject || !selectedYear || !numQuestions) {
         alert('Please select an exam type, subject, year, and number of questions.');
         return;
       }
-      const canonicalExam = normalizeExamType(selectedExamType);
-      if (!canonicalExam || !billingAccess?.activeExams[canonicalExam]) {
-        const exam = canonicalExam ?? 'jamb';
-        window.location.assign(`/subscription?exam=${encodeURIComponent(exam)}`);
+      const starterSubject = access.starterSubjects[selectedExamType.trim().toLowerCase()];
+      if (!access.membership.paidActive && starterSubject && starterSubject.trim().toLowerCase() !== selectedSubject.trim().toLowerCase()) {
+        alert(`Your Starter subject for ${selectedExamType} is ${starterSubject}. Upgrade to Student Pro to practise other subjects.`);
         return;
       }
       onStartQuiz({ id: quizId, selectedExamType, selectedSubject, selectedYear, mode, numQuestions });
@@ -264,14 +276,14 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
             <FadeInFromBottom>
               <Card className="w-full h-fit rounded-2xl border border-[#E2EAF5] p-4 shadow-none sm:p-6">
 
-                {!billingLoading && billingAccess?.trialActive && (
+                {!billingLoading && access?.membership.trialActive && (
                   <div className="mb-4 rounded-xl border border-[#EAF2FC] bg-[#EAF2FC] p-3 text-[16px] leading-5 text-[#574F65]">
-                    Free app features are available until {billingAccess.trialEndsAt.toLocaleString()}. Past questions require a plan for each exam.
+                    Your Starter access is available until {new Date(access.membership.trialEndsAt!).toLocaleString()}. Choose one subject per exam body; Student Pro unlocks every subject and quiz mode.
                   </div>
                 )}
-                {!billingLoading && !billingAccess?.trialActive && !billingAccess?.hasPaidAccess && (
+                {!billingLoading && access && !access.membership.active && (
                   <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[16px] leading-5 text-amber-900">
-                    Your 3-day free access has ended. Choose an exam plan to continue using AI, PDF, and other app features; each past-question exam is purchased separately.
+                    Your Starter access has ended. Choose a Student Pro plan to continue practising.
                     <a href="/subscription" className="ml-2 font-semibold underline">See plans</a>
                   </div>
                 )}
@@ -304,14 +316,12 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
                           <option value="" disabled>{catalogLoading ? 'Loading exam types…' : 'Select Exam Type'}</option>
 
                           {uniqueExamTypes.map((type) => {
-                            const exam = normalizeExamType(type);
-                            const unlocked = Boolean(exam && billingAccess?.activeExams[exam]);
-                            return <option key={type} value={type} disabled={!unlocked}>{type}{unlocked ? '' : ' · locked'}</option>;
+                            return <option key={type} value={type}>{type}</option>;
                           })}
                         </select>
                         {selectedExamLogo && <div className="mt-3 flex items-center gap-3 rounded-xl border border-[#D6E9DC] bg-[#F0F7F2] px-3 py-2"><ExamLogo exam={selectedExamLogo} /><span className="text-[14px] font-semibold text-[#285D48]">{selectedExamLogo.label} practice</span></div>}
                         <p className="mt-1.5 text-[16px] text-slate-500">
-                          Past questions are paid per exam. <a href={`/subscription${normalizeExamType(selectedExamType) ? `?exam=${normalizeExamType(selectedExamType)}` : ''}`} className="text-[#172947] underline">Choose or renew an exam plan</a>.
+                          Starter access covers one subject per exam body. <a href="/subscription" className="text-[#172947] underline">View Student Pro plans</a>.
                         </p>
                       </div>
 

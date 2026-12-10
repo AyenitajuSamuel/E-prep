@@ -32,6 +32,7 @@ export interface Question {
 }
 
 export interface QuizSettings {
+  id?: string;
   mode: QuizMode;
   numQuestions: number;
   examType?: string;
@@ -39,7 +40,9 @@ export interface QuizSettings {
   examYear?: string;
   topicId?: string;
   topicName?: string;
-  topic?: string;
+  topic?: Topic;
+  pdfContentId?: string;
+  pdfExtractedText?: string;
   selectedExamType?: string;
   selectedSubject?: string;
   selectedYear?: string;

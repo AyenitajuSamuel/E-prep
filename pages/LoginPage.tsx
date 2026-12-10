@@ -44,6 +44,7 @@ const AuthPage: React.FC = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [category, setCategory] = useState('');
+  const [signupChoice, setSignupChoice] = useState<'trial' | 'paid'>(new URLSearchParams(window.location.search).get('redirect')?.startsWith('/subscription') ? 'paid' : 'trial');
   const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
@@ -100,7 +101,8 @@ const AuthPage: React.FC = () => {
     setErrors({});
     setFormError('');
     try {
-      const { error, session } = await signUp(parsed.data.email, parsed.data.password, parsed.data.fullName, parsed.data.category);
+      const destination = signupChoice === 'paid' ? '/subscription' : '/dashboard';
+      const { error, session } = await signUp(parsed.data.email, parsed.data.password, parsed.data.fullName, parsed.data.category, destination);
       if (error) setFormError(error.message);
       else if (session) goToDestination();
       else {
@@ -182,6 +184,17 @@ const AuthPage: React.FC = () => {
             </select>
             {errors.category && <p id="category-error" role="alert" className="mt-1 text-base text-red-600">{errors.category}</p>}
           </div>
+          <fieldset className="space-y-2 rounded-xl border border-[#E2EAF5] bg-[#F8FAFD] p-3 text-[14px] text-[#52627A]">
+            <legend className="px-1 text-[15px] font-semibold text-[#172947]">Choose how to start</legend>
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg p-2 hover:bg-white">
+              <input type="radio" name="signup-choice" checked={signupChoice === 'trial'} onChange={() => setSignupChoice('trial')} disabled={isLoading} className="mt-1 accent-[#2E69BF]" />
+              <span><strong className="block text-[#172947]">Start a three-day trial</strong>Choose one subject per exam body and practise it during your trial.</span>
+            </label>
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg p-2 hover:bg-white">
+              <input type="radio" name="signup-choice" checked={signupChoice === 'paid'} onChange={() => setSignupChoice('paid')} disabled={isLoading} className="mt-1 accent-[#2E69BF]" />
+              <span><strong className="block text-[#172947]">Go straight to a paid plan</strong>Choose a plan after confirming your email.</span>
+            </label>
+          </fieldset>
           <Button type="submit" className="learning-auth-primary w-full" isLoading={isLoading}>Create Account</Button>
         </form>}
 

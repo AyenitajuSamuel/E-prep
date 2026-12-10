@@ -42,7 +42,13 @@ const QuizResults: React.FC<QuizResultsProps> = ({ quiz, result, onRestart, onNe
         .filter(answer => !answer.isCorrect)
         .flatMap(answer => {
           const question = quiz.questions.find(item => item.id === answer.questionId);
-          return question ? [{ question, userAnswerIndex: answer.answer }] : [];
+          if (!question) return [];
+          return [{
+            question: question.prompt,
+            correctAnswer: question.choices[question.answer] || 'Answer unavailable',
+            studentAnswer: question.choices[answer.answer] || 'Unanswered',
+            explanation: question.explanation,
+          }];
         });
 
       try {

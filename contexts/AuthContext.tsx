@@ -9,7 +9,7 @@ interface AuthContextType {
   user: User | null;
   session: Session | null;
   loading: boolean;
-  signUp: (email: string, password: string, fullName: string, category: string) => Promise<{ error: AuthError | null; session: Session | null }>;
+  signUp: (email: string, password: string, fullName: string, category: string, destination?: '/dashboard' | '/subscription') => Promise<{ error: AuthError | null; session: Session | null }>;
   signIn: (email: string, password: string) => Promise<{ error: AuthError | null }>;
   sendPasswordReset: (email: string) => Promise<{ error: AuthError | null }>;
   updatePassword: (password: string) => Promise<{ error: AuthError | null }>;
@@ -56,16 +56,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     };
   }, []);
 
-  const signUp = async (email: string, password: string, fullName: string, category: string) => {
+  const signUp = async (email: string, password: string, fullName: string, category: string, destination: '/dashboard' | '/subscription' = '/dashboard') => {
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
-        emailRedirectTo: `${window.location.origin}/auth`,
+        emailRedirectTo: `${window.location.origin}/auth?redirect=${encodeURIComponent(destination)}`,
         data: {
           full_name: fullName,
           category,
           onboarding_completed: false,
+          signup_choice: destination === '/subscription' ? 'paid' : 'trial',
         }
       }
     });

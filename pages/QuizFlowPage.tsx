@@ -7,6 +7,7 @@ import QuizResults from '../components/quiz/QuizResults';
 import { Quiz, QuizSettings, UserAnswer, QuizResult, QuizMode, Question } from '../types';
 import { transformQuestions } from '@/helper/transformQuestions';
 import { generateQuizQuestionsFromPdf, generateQuizQuestionsFromTopic } from '../services/geminiService'; // Assuming you put both functions here
+import { fetchAlocQuestions } from '../services/alocApiService';
 import LoaderIcon from '../components/icons/LoaderIcon';
 import { supabase } from '../integrations/supabase/client';
 import { normalizeExamType } from '@/services/billingService';
@@ -101,14 +102,11 @@ const handleLoadHistory = async (quizAttemptId: string) => {
       if (settings.mode === QuizMode.PAST_QUESTIONS) {
           console.log(settings, 'settings in past questions');
         // questions = await fetchPastQuestions(settings.topic.id, settings.numQuestions);
-        const { data: fetchedQuestions, error: fetchError } = await supabase.functions.invoke('fetch-past-questions', {
-          body: {
-            subject: settings.selectedSubject,
-            year: settings.selectedYear,
-            examType: settings.selectedExamType,
-          },
+        const fetchedQuestions = await fetchAlocQuestions({
+          subject: settings.selectedSubject!,
+          year: Number(settings.selectedYear),
+          type: settings.selectedExamType!,
         });
-        if (fetchError) throw new Error(fetchError.message || 'Could not verify exam access or load questions.');
         console.log(fetchedQuestions, 'fetchedQuestions');
   const transformed = transformQuestions(fetchedQuestions);
   console.log(transformed, 'transformed');

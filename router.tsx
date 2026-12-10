@@ -44,7 +44,7 @@ const RoutedContent = () => {
     }
 
     accessNoticeShownFor.current = user.id;
-    toast.info('New accounts get 3 days of free access to AI quizzes, PDF quiz tools, and other app features. Past questions are paid per exam and are not included in the trial. After the trial, those other features remain available with any active exam plan.', { duration: 5000 });
+    toast.info('Your Starter trial lasts 3 days. Practise one subject per exam body; Student Pro includes every subject, AI and PDF quizzes, and performance analytics.', { duration: 5000 });
   }, [loading, pathname, user]);
 
   return (

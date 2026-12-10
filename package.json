@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:full": "node scripts/dev-full.mjs",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test tests/auth.test.mjs && vitest run --cache false",
+    "test": "node --test tests/auth.test.mjs tests/payments.test.mjs tests/quiz-access.test.mjs && vitest run --cache false",
     "test:ui": "vitest run --cache false"
   },
   "dependencies": {
