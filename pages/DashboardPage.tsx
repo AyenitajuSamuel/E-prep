@@ -9,6 +9,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { authApi } from '@/services/authApi';
 import ExamLogo, { examOptions } from '@/components/ExamLogo';
+import { prefetchQuizCatalog } from '@/services/apiService';
 
 type QuizRow = { id: string; score: number | null; created_at: string; subject: string | null; exam?: string | null };
 type Membership = { active: boolean; paidActive: boolean; trialActive: boolean; trialEligible: boolean; trialEndsAt: string | null; paidUntil: string | null };
@@ -51,6 +52,7 @@ const DashboardPage = () => {
       setQuizzes((quizResult.data ?? []) as QuizRow[]);
     };
     void load();
+    prefetchQuizCatalog();
     authApi<{ membership: Membership }>('/api/quiz/access')
       .then(result => { if (active) setMembership(result.membership); })
       .catch(() => { if (active) setMembership(null); });
