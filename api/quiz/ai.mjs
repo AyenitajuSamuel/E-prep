@@ -50,6 +50,20 @@ async function generate(prompt, schema) {
   return JSON.parse(response.text || 'null');
 }
 
+async function generateTutorResponse(conversation) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) throw new Error('GEMINI_API_KEY is not configured');
+  const ai = new GoogleGenAI({ apiKey: key });
+  const recentConversation = conversation.slice(-16).map(({ role, content }) =>
+    `${role === 'user' ? 'Student' : 'Tutor'}: ${content}`
+  ).join('\n\n');
+  const response = await ai.models.generateContent({
+    model: 'gemini-2.5-flash',
+    contents: `You are the iWanPass AI tutor, a patient and encouraging exam-preparation tutor. Help secondary-school students understand concepts clearly, show reasoning in small steps, and use examples when helpful. Keep answers focused and readable. If a question is ambiguous, ask one short clarifying question. Never invent exam facts or claim certainty when unsure.\n\nConversation so far:\n${recentConversation}\n\nTutor:`,
+  });
+  return response.text?.trim();
+}
+
 export async function POST(request) {
   try {
     const user = await authenticatedUser(request);
@@ -61,8 +75,8 @@ export async function POST(request) {
     if (!membership.active) return json({ error: 'Subscribe to use study tools.', upgradeRequired: true }, 403);
 
     if (body?.action === 'topic' || body?.action === 'pdf') {
-      if (!membership.paidActive) {
-        return json({ error: 'AI-generated and PDF quizzes are available with Student Pro.', upgradeRequired: true }, 403);
+      if (!membership.trialActive && !membership.paidActive) {
+        return json({ error: 'AI-generated and PDF quizzes require an active trial or exam plan.', upgradeRequired: true }, 403);
       }
       const count = Number(body.numQuestions);
       if (!Number.isInteger(count) || count < 1 || count > 30) return json({ error: 'Choose 1 to 30 questions.' }, 400);
@@ -99,6 +113,19 @@ export async function POST(request) {
       const recommendations = await generate(`Recommend 3-5 YouTube search topics and 2-3 books for these weak high-school subjects: ${topics.join(', ')}. Return YouTube search URLs for videos.`, recommendationSchema);
       if (!recommendations || !Array.isArray(recommendations.videos) || !Array.isArray(recommendations.books)) throw new Error('AI returned invalid recommendations');
       return json(recommendations);
+    }
+
+    if (body?.action === 'tutor') {
+      const conversation = body.conversation;
+      if (!Array.isArray(conversation) || conversation.length === 0 || conversation.length > 32
+        || conversation.some((turn) => !turn || !['user', 'assistant'].includes(turn.role) || !validText(turn.content, 4_000))
+        || conversation.reduce((total, turn) => total + turn.content.length, 0) > 16_000
+        || conversation.at(-1)?.role !== 'user') {
+        return json({ error: 'Invalid tutor conversation.' }, 400);
+      }
+      const response = await generateTutorResponse(conversation);
+      if (!validText(response, 8_000)) throw new Error('AI returned an invalid tutor response');
+      return json({ response });
     }
 
     return json({ error: 'Unknown AI action.' }, 400);

@@ -6,7 +6,7 @@ iWanPass helps students prepare for exams with past questions, AI-generated quiz
 
 1. Install Node.js 22.12 or newer and run `npm ci`.
 2. Copy `.env.example` to `.env.local` and replace the placeholders you need. The two `VITE_SUPABASE_*` values load the app and authentication. Past-question subjects and years also require `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `PAST_QUESTIONS_API_TOKEN` on the local server; otherwise the five exam names appear but their subjects cannot load. Gemini needs its own server key.
-3. Run `npm run dev:full` for signup, quiz, and payment flows. This local server starts Vite and the `/api` handlers together at `http://localhost:3000`, without linking Vercel. The Vite-only `npm run dev` command does not serve `/api` routes. Restart after changing environment values.
+3. Run `npm run dev:full` for signup and quiz flows. Payment checkout and verification run through the Supabase Edge Functions. This local server starts Vite and the `/api` handlers together at `http://localhost:3000`, without linking Vercel. The Vite-only `npm run dev` command does not serve `/api` routes. Restart after changing environment values.
 
 If port 3000 is occupied in PowerShell, run `$env:LOCAL_DEV_PORT='3001'; npm run dev:full` and use port 3001 for the browser, payment return origin, and any HTTPS tunnel.
 
@@ -31,31 +31,30 @@ The selected student category is saved in Supabase Auth user metadata as `catego
 
 ## Trials and paid access
 
-At signup, students can choose a three-day free trial or go directly to paid plans after email confirmation. The trial runs for exactly 72 hours from the account's original signup time, including accounts created before this release; accounts that choose direct paid signup do not receive trial access. Trial users can choose one subject per exam body and practice it as often as they like. After the trial expires, quiz and study-recommendation API access requires a paid plan. AI/PDF quizzes and dashboard performance analytics require paid access even during the trial.
+At signup, students can choose a three-day free trial or go directly to paid plans after email confirmation. The trial runs for exactly 72 hours from the account's original signup time; accounts that choose direct paid signup do not receive trial access. AI and PDF quizzes are available during the trial or while any exam plan is active. Past questions require an active plan for the selected exam.
 
-The paid plan unlocks all five exams regardless of the primary exam chosen at checkout. The primary exam determines the price:
+Students buy access separately for each supported exam. One plan unlocks past questions for its exam body only. Prices are:
 
-| Primary exam | Monthly | Yearly subsidized | Original yearly |
-| --- | ---: | ---: | ---: |
-| Common Entrance or Junior WAEC | ₦500 | ₦5,000 | ₦10,000 |
-| WAEC, NECO, or JAMB | ₦600 | ₦6,200 | ₦14,400 |
+| Exam | Monthly | Yearly |
+| --- | ---: | ---: |
+| Common Entrance, Junior WAEC, WAEC, NECO, or JAMB | ₦500 | ₦5,000 |
 
-OPay, Paystack, and Flutterwave offer hosted checkout. One verified payment grants one month or one year, depending on the selected period. Payments are manual; there is no automatic charge. A renewal extends the current paid expiry by the selected period. The server owns prices, verifies gateway results, and applies each order only once. The frontend never marks a redirect as payment success.
+Paystack offers hosted checkout. OPay is shown as coming soon. One verified payment grants one month or one year of access for the selected exam. Payments are manual; there is no automatic charge. A renewal extends the current expiry for that exam. The Edge Functions own prices, verify gateway results, and apply each order only once. The frontend never marks a redirect as payment success. Existing unexpired all-exam memberships are copied into exam entitlements by the migration below and remain active through their original expiry.
 
 ### Test a gateway from the local app
 
-1. Apply the three SQL migrations below to a test Supabase project. In `.env.local`, add its `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, `PAYMENTS_ENABLED=true`, and the chosen provider's test credentials from `.env.example`. Keep secret keys free of the `VITE_` prefix.
-2. Start `npm run dev:full`. For a complete callback and webhook test, expose its port through a public HTTPS tunnel and set `PAYMENT_RETURN_ORIGIN` to the tunnel origin. Restart the local server after changing `.env.local`.
-3. Open the tunnel URL in your browser before signing in, allow `<tunnel-origin>/auth` in Supabase Auth redirect settings, and set the provider's test webhook URL to `<tunnel-origin>/api/webhooks/<provider>`. OPay receives its callback URL during checkout.
-4. Create a direct-paid test account, choose an exam, monthly or yearly billing, and a gateway on `/subscription`. Use the provider's test payment details. Confirm the return page, `payment_orders.status`, `memberships.paid_until`, and access to all five exams. Cancel another checkout and confirm it does not grant access.
+1. Apply the SQL migrations below to a test Supabase project. Payment keys are configured as Supabase Edge Function secrets; they do not go in `.env.local`.
+2. Deploy `create-paystack-checkout`, `verify-paystack-payment`, and `paystack-webhook`. Set the Supabase secrets `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRET`, and `APP_URL` (the app's public origin). For local browser testing, expose the local app through a public HTTPS tunnel and set `APP_URL` to that tunnel origin.
+3. Set Paystack's webhook URL to `https://<project-ref>.supabase.co/functions/v1/paystack-webhook`. If testing locally, open the app through the tunnel before signing in and allow `<tunnel-origin>/auth` in Supabase Auth redirect settings.
+4. Create a test account, choose an exam and billing period on `/subscription`, then use Paystack's test details. Confirm the callback page and the matching `payments.status` and `exam_entitlements` rows. Repeat for another exam and confirm its access is independent. Cancel another checkout and confirm it does not grant access.
 
 Before testing real payments:
 
-1. Run [`supabase/migrations/20261123_student_pro_payments.sql`](supabase/migrations/20261123_student_pro_payments.sql), then [`supabase/migrations/20261123_exam_plans_trial.sql`](supabase/migrations/20261123_exam_plans_trial.sql), then [`supabase/migrations/20261123_starter_subjects.sql`](supabase/migrations/20261123_starter_subjects.sql) in the Supabase SQL Editor. These create the payment records, exam and billing choices, memberships, and trial subject selections.
-2. Set the server-only variables listed in [`.env.example`](.env.example) in Vercel Project Settings → Environment Variables. Use test keys initially. Set `PAYMENT_RETURN_ORIGIN` to the deployed app origin, such as `https://app.iwanpass.com` (no trailing path). Do not prefix payment secrets or `SUPABASE_SERVICE_ROLE_KEY` with `VITE_`.
-3. Configure Paystack's webhook URL as `https://app.iwanpass.com/api/webhooks/paystack` and its signing secret. Configure Flutterwave's webhook URL as `https://app.iwanpass.com/api/webhooks/flutterwave` with the same secret hash as `FLUTTERWAVE_WEBHOOK_HASH`. OPay receives `https://app.iwanpass.com/api/webhooks/opay` as `callbackUrl` when checkout starts.
-4. Set `PAYMENTS_ENABLED=true` in a test deployment, redeploy, and make a test monthly and yearly payment through each provider. Verify all five exams unlock, renewals extend `memberships.paid_until`, and the same order cannot extend access twice. Test cancelled and pending payments. Then switch to live keys and `OPAY_ENV=live` when ready.
+1. Apply [`supabase/migrations/202611270001_billing.sql`](supabase/migrations/202611270001_billing.sql), the existing trial and payment migrations, and then [`supabase/migrations/202612110001_exam_specific_access.sql`](supabase/migrations/202612110001_exam_specific_access.sql) and [`supabase/migrations/202612110002_edge_exam_billing.sql`](supabase/migrations/202612110002_edge_exam_billing.sql). The last migration updates the Edge Function payment grant to issue access for the selected exam.
+2. Set `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRET`, and `APP_URL` as Supabase Edge Function secrets, for example with `supabase secrets set PAYSTACK_SECRET_KEY=sk_test_... PAYSTACK_WEBHOOK_SECRET=whsec_... APP_URL=https://app.iwanpass.com`. Use Paystack test keys first; keep secrets out of Vercel frontend variables and `.env.local`.
+3. Deploy the three Paystack Edge Functions. Configure Paystack's webhook URL as `https://<project-ref>.supabase.co/functions/v1/paystack-webhook`.
+4. Make monthly and yearly test payments for separate exams. Verify only the purchased exam unlocks, renewals extend that exam's expiry, and the same payment cannot grant access twice. Test cancelled and pending payments before switching to live keys.
 
-For a full local gateway test, expose port 3000 with a public HTTPS tunnel and set `PAYMENT_RETURN_ORIGIN` to that tunnel origin. Open the app through the tunnel URL from the beginning so the session is available after payment redirect. Allow the tunnel's `/auth` URL in Supabase Auth redirect settings and configure Paystack and Flutterwave test webhooks at the tunnel URL. OPay receives the callback URL from checkout. The API enforces trial expiry and the one-subject trial limit at the quiz request. The PDF extraction endpoint on the separate Render service is outside this repository; paid access is enforced when generating PDF quiz questions.
+For a full local payment test, expose port 3000 with a public HTTPS tunnel and set Supabase's `APP_URL` to that origin. Open the app through the tunnel URL from the beginning so the session is available after Paystack redirects back. The webhook still goes directly to the Supabase Edge Function. The API enforces exam-specific past-question access and the trial period for AI/PDF quizzes. The PDF extraction endpoint on the separate Render service is outside this repository; access is enforced when generating PDF quiz questions.
 
 Run `npm test` for auth validation and component tests, and `npm run build` for the production bundle. A live Supabase project is needed to verify email delivery, confirmation links, and password recovery end to end.

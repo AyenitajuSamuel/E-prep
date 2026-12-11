@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { authApi } from '@/services/authApi';
 
 async function getFunctionError(error: unknown): Promise<Error> {
   if (error instanceof Error && 'context' in error) {
@@ -20,20 +21,28 @@ async function getFunctionError(error: unknown): Promise<Error> {
   return error instanceof Error ? error : new Error('Could not contact the payment service.');
 }
 
+export const EXAMS = [
+  { id: 'common-entrance', name: 'Common Entrance', monthly: 500, yearly: 5_000 },
+  { id: 'junior-waec', name: 'Junior WAEC', monthly: 500, yearly: 5_000 },
+  { id: 'jamb', name: 'JAMB', monthly: 500, yearly: 5_000 },
+  { id: 'waec', name: 'WAEC', monthly: 500, yearly: 5_000 },
+  { id: 'neco', name: 'NECO', monthly: 500, yearly: 5_000 },
+] as const;
+
 export const EXAM_LABELS = {
+  'common-entrance': 'Common Entrance',
+  'junior-waec': 'Junior WAEC',
   jamb: 'JAMB',
   waec: 'WAEC',
   neco: 'NECO',
-  post_utme: 'Post-UTME',
 } as const;
 
 export type PaidExamType = keyof typeof EXAM_LABELS;
-export type PlanType = PaidExamType | 'jamb_waec';
+export type PlanType = PaidExamType;
 export type BillingPeriod = 'monthly' | 'yearly';
 
 export const PLAN_LABELS: Record<PlanType, string> = {
   ...EXAM_LABELS,
-  jamb_waec: 'JAMB + WAEC',
 };
 
 export const PLAN_PRICES: Record<BillingPeriod, number> = {
@@ -49,46 +58,31 @@ export const PLAN_FEATURES = [
 ];
 
 export interface BillingAccess {
-  trialEndsAt: Date;
+  plan: 'exam-access' | 'trial' | 'expired';
+  paidUntil: string | null;
+  trialEndsAt: string | null;
+  trialEligible: boolean;
+  active: boolean;
+  paidActive: boolean;
   trialActive: boolean;
   hasPaidAccess: boolean;
   activeExams: Partial<Record<PaidExamType, string>>;
 }
 
 export function normalizeExamType(value: string): PaidExamType | null {
-  const normalized = value.trim().toLowerCase().replace(/[\s-]+/g, '_');
-  if (normalized === 'utme' || normalized === 'jamb_utme') return 'jamb';
+  const normalized = value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  if (['utme', 'jamb-utme'].includes(normalized)) return 'jamb';
+  if (['bece', 'junior-waec-bece'].includes(normalized)) return 'junior-waec';
   return normalized in EXAM_LABELS ? normalized as PaidExamType : null;
 }
 
 export function normalizePlanType(value: string): PlanType | null {
-  if (value === 'jamb_waec') return value;
   return normalizeExamType(value);
 }
 
-export async function getBillingAccess(userId: string, userCreatedAt: string): Promise<BillingAccess> {
-  const trialEndsAt = new Date(new Date(userCreatedAt).getTime() + 3 * 24 * 60 * 60 * 1000);
-  const now = new Date();
-  const { data, error } = await (supabase as any)
-    .from('exam_entitlements')
-    .select('exam_type, expires_at')
-    .eq('user_id', userId)
-    .gt('expires_at', now.toISOString());
-
-  if (error) throw error;
-  const activeExams: Partial<Record<PaidExamType, string>> = {};
-  for (const entitlement of data ?? []) {
-    if (entitlement.exam_type in EXAM_LABELS) {
-      activeExams[entitlement.exam_type as PaidExamType] = entitlement.expires_at;
-    }
-  }
-
-  return {
-    trialEndsAt,
-    trialActive: now < trialEndsAt,
-    hasPaidAccess: Object.keys(activeExams).length > 0,
-    activeExams,
-  };
+export async function getBillingAccess(_userId: string, _userCreatedAt: string): Promise<BillingAccess> {
+  const result = await authApi<{ membership: BillingAccess }>('/api/quiz/access');
+  return { ...result.membership, hasPaidAccess: result.membership.paidActive };
 }
 
 export async function createPaystackCheckout(examType: PlanType, billingPeriod: BillingPeriod) {

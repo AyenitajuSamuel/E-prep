@@ -58,7 +58,7 @@ export async function createGatewayCheckout(order, returnOrigin) {
         callbackUrl: `${returnOrigin}/api/webhooks/opay`,
         displayName: 'iWanPass', customerVisitSource: 'BROWSER',
         userInfo: { userEmail: order.email, userId: order.user_id },
-        product: { name: `${plan.examName} ${plan.billingPeriod}`, description: `iWanPass all-exam access, ${plan.billingPeriod}` },
+        product: { name: `${plan.examName} ${plan.billingPeriod}`, description: `iWanPass ${plan.examName} access, ${plan.billingPeriod}` },
       }),
     });
     if (result.code !== '00000' || result.data?.reference !== order.reference) throw new Error('OPay checkout was not created');

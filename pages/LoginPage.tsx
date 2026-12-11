@@ -188,7 +188,7 @@ const AuthPage: React.FC = () => {
             <legend className="px-1 text-[15px] font-semibold text-[#172947]">Choose how to start</legend>
             <label className="flex cursor-pointer items-start gap-2.5 rounded-lg p-2 hover:bg-white">
               <input type="radio" name="signup-choice" checked={signupChoice === 'trial'} onChange={() => setSignupChoice('trial')} disabled={isLoading} className="mt-1 accent-[#2E69BF]" />
-              <span><strong className="block text-[#172947]">Start a three-day trial</strong>Choose one subject per exam body and practise it during your trial.</span>
+              <span><strong className="block text-[#172947]">Start a three-day trial</strong>Try AI and PDF quizzes. Past questions unlock with an active plan for that exam.</span>
             </label>
             <label className="flex cursor-pointer items-start gap-2.5 rounded-lg p-2 hover:bg-white">
               <input type="radio" name="signup-choice" checked={signupChoice === 'paid'} onChange={() => setSignupChoice('paid')} disabled={isLoading} className="mt-1 accent-[#2E69BF]" />

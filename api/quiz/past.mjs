@@ -1,6 +1,7 @@
 import { json, readJson, serverError } from '../../server/payments/http.mjs';
-import { authenticatedUser, currentMembership, supabaseAdmin } from '../../server/payments/store.mjs';
-import { canPracticeSubject, validPastSelection } from '../../server/quiz/access.mjs';
+import { authenticatedUser, currentMembership } from '../../server/payments/store.mjs';
+import { validPastSelection } from '../../server/quiz/access.mjs';
+import { normalizeExamId } from '../../server/payments/core.mjs';
 
 export async function POST(request) {
   try {
@@ -16,13 +17,9 @@ export async function POST(request) {
     if (!token) throw new Error('PAST_QUESTIONS_API_TOKEN is not configured');
     const membership = await currentMembership(user);
     if (!membership.active) return json({ error: 'Subscribe to start or continue practicing.', upgradeRequired: true }, 403);
-    if (!membership.paidActive) {
-      const { data, error } = await supabaseAdmin().from('starter_subjects')
-        .select('subject').eq('user_id', user.id).eq('exam_type', selected.examType).maybeSingle();
-      if (error) throw error;
-      if (!canPracticeSubject(membership, selected, data?.subject)) {
-        return json({ error: `Your Starter subject for ${selected.examType} is ${data.subject}. Upgrade to Student Pro to practice other subjects.`, upgradeRequired: true }, 403);
-      }
+    const examId = normalizeExamId(selected.examType);
+    if (!examId || !membership.activeExams[examId]) {
+      return json({ error: 'Past questions for this exam need their own active exam plan.', upgradeRequired: true, examType: examId }, 403);
     }
 
     const url = new URL('https://past-questions-api.onrender.com/api/questions');
@@ -37,16 +34,6 @@ export async function POST(request) {
     const result = await upstream.json();
     if (!Array.isArray(result?.data) || result.data.length === 0) {
       return json({ error: 'No questions were found for that selection.' }, 404);
-    }
-
-    if (!membership.paidActive) {
-      const { data: chosen, error } = await supabaseAdmin().rpc('claim_starter_subject', {
-        p_user_id: user.id, p_exam_type: selected.examType, p_subject: selected.subject,
-      });
-      if (error) throw error;
-      if (chosen !== selected.subject) {
-        return json({ error: `Your Starter subject for ${selected.examType} is ${chosen}. Upgrade to Student Pro to practice other subjects.`, upgradeRequired: true }, 403);
-      }
     }
 
     return json(result);

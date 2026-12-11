@@ -10,9 +10,9 @@ export async function authApi<T>(path: string, init: RequestInit = {}): Promise<
   if (init.body) headers.set('Content-Type', 'application/json');
   const response = await fetch(path, { ...init, headers });
   if (!response.headers.get('content-type')?.includes('application/json')) {
-    throw new Error('Quiz service is unavailable. Run the full app with vercel dev.');
+    throw new Error('Study service is unavailable. Run the full app with npm run dev:full.');
   }
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error || 'Quiz request failed. Please try again.');
+  if (!response.ok) throw new Error(result.error || 'Study service request failed. Please try again.');
   return result as T;
 }

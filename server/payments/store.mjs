@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
-import { accessFromDates, paymentMatchesOrder, pricedPlan, validReference } from './core.mjs';
+import { accessFromDates, legacyStudentProAmount, paymentMatchesOrder, pricedPlan, validReference } from './core.mjs';
 import { verifyGatewayPayment } from './gateways.mjs';
 
 export function supabaseAdmin() {
@@ -23,21 +23,28 @@ export async function currentMembership(userOrId) {
     ? (await supabaseAdmin().auth.admin.getUserById(userOrId)).data.user
     : userOrId;
   if (!user) throw new Error('User not found');
-  const { data, error } = await supabaseAdmin()
-    .from('memberships').select('plan, paid_until, primary_exam, billing_period').eq('user_id', user.id).maybeSingle();
+  const { data: entitlements, error } = await supabaseAdmin()
+    .from('exam_entitlements').select('exam_type, expires_at').eq('user_id', user.id).gt('expires_at', new Date().toISOString());
   if (error) throw error;
-  const { data: trial, error: trialError } = await supabaseAdmin()
+  const { data: trialChoice, error: trialError } = await supabaseAdmin()
     .from('trial_choices').select('trial_eligible').eq('user_id', user.id).maybeSingle();
   if (trialError) throw trialError;
-  const trialEligible = trial?.trial_eligible ?? false;
-  const access = accessFromDates(user.created_at, data?.paid_until, Date.now(), trialEligible);
+  const trialEligible = trialChoice?.trial_eligible ?? false;
+  const activeExams = Object.fromEntries((entitlements || []).map((item) => [item.exam_type, item.expires_at]));
+  const paidUntil = Object.values(activeExams).sort().at(-1) || null;
+  const paidActive = Boolean(paidUntil);
+  const trialAccess = accessFromDates(user.created_at, null, Date.now(), trialEligible);
   return {
-    plan: access.paidActive ? 'student-pro' : access.trialActive ? 'trial' : 'expired',
-    paidUntil: data?.paid_until ?? null,
-    primaryExam: data?.primary_exam ?? null,
-    billingPeriod: data?.billing_period ?? null,
+    plan: paidActive ? 'exam-access' : trialAccess.trialActive ? 'trial' : 'expired',
+    paidUntil,
+    primaryExam: null,
+    billingPeriod: null,
     trialEligible,
-    ...access,
+    activeExams,
+    active: paidActive || trialAccess.trialActive,
+    paidActive,
+    trialActive: trialAccess.trialActive,
+    trialEndsAt: trialAccess.trialEndsAt,
   };
 }
 
@@ -74,7 +81,8 @@ export async function confirmOrder(reference, userId = null, expectedProvider = 
   if (order.status === 'paid') return { status: 'paid', membership: await currentMembership(order.user_id) };
   if (order.status === 'failed') return { status: 'failed' };
   const plan = pricedPlan(order.exam_type, order.billing_period);
-  if (!plan || order.amount_minor !== plan.amountMinor) return { status: 'mismatch' };
+  const expectedAmount = order.plan === 'student-pro' ? legacyStudentProAmount(order.exam_type, order.billing_period) : plan?.amountMinor;
+  if (!plan || order.amount_minor !== expectedAmount || !['student-pro', order.exam_type].includes(order.plan)) return { status: 'mismatch' };
 
   const payment = await verifyGatewayPayment(order);
   if (payment.status !== 'paid') return { status: 'pending' };
@@ -83,7 +91,7 @@ export async function confirmOrder(reference, userId = null, expectedProvider = 
     return { status: 'mismatch' };
   }
 
-  const { error: activationError } = await admin.rpc('activate_student_pro_payment', {
+  const { error: activationError } = await admin.rpc('activate_exam_payment', {
     p_reference: reference,
     p_transaction_id: payment.transactionId,
     p_amount_minor: payment.amountMinor,

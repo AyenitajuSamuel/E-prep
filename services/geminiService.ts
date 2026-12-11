@@ -1,6 +1,19 @@
 import type { Analysis, Question, Recommendation, Topic } from '../types';
 import { authApi } from './authApi';
 
+export type TutorTurn = {
+  role: 'user' | 'assistant';
+  content: string;
+};
+
+export async function generateTutorResponse(conversation: TutorTurn[]): Promise<string> {
+  const result = await authApi<{ response: string }>('/api/quiz/ai', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'tutor', conversation }),
+  });
+  return result.response;
+}
+
 export interface IncorrectAnswerForAnalysis {
   question: string;
   correctAnswer: string;

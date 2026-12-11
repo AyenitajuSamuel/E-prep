@@ -9,6 +9,7 @@ import CloudUploadIcon from '@mui/icons-material/CloudUpload';
 import { v4 as uuidv4 } from 'uuid';
 import { FadeInFromBottom } from '../FadeInFromBottom';
 import { authApi } from '@/services/authApi';
+import { normalizeExamType } from '@/services/billingService';
 import ExamLogo, { examOptions } from '@/components/ExamLogo';
 
 interface QuizSetupProps {
@@ -17,8 +18,7 @@ interface QuizSetupProps {
 
 const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
   type QuizAccess = {
-    membership: { active: boolean; paidActive: boolean; trialActive: boolean; trialEligible: boolean; trialEndsAt: string | null };
-    starterSubjects: Record<string, string>;
+    membership: { active: boolean; paidActive: boolean; trialActive: boolean; trialEligible: boolean; trialEndsAt: string | null; activeExams: Record<string, string> };
   };
   const [mode, setMode] = useState<QuizMode>(QuizMode.PAST_QUESTIONS);
   const [topics, setTopics] = useState<Topic[]>([]);
@@ -41,7 +41,7 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
   const [billingLoading, setBillingLoading] = useState(true);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState('');
-  const hasOtherFeatureAccess = Boolean(access?.membership.paidActive);
+  const hasOtherFeatureAccess = Boolean(access?.membership.paidActive || access?.membership.trialActive);
 
   const uniqueExamTypes = [
     ...new Set(quizzData?.flatMap((item) => item.examType) || [])
@@ -200,11 +200,7 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
       alert('Your study access could not be checked. Please try again.');
       return;
     }
-    if (!access.membership.active) {
-      window.location.assign('/subscription');
-      return;
-    }
-    if (mode !== QuizMode.PAST_QUESTIONS && !access.membership.paidActive) {
+    if (!access.membership.active || (mode !== QuizMode.PAST_QUESTIONS && !hasOtherFeatureAccess)) {
       window.location.assign('/subscription');
       return;
     }
@@ -214,9 +210,9 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
         alert('Please select an exam type, subject, year, and number of questions.');
         return;
       }
-      const starterSubject = access.starterSubjects[selectedExamType.trim().toLowerCase()];
-      if (!access.membership.paidActive && starterSubject && starterSubject.trim().toLowerCase() !== selectedSubject.trim().toLowerCase()) {
-        alert(`Your Starter subject for ${selectedExamType} is ${starterSubject}. Upgrade to Student Pro to practise other subjects.`);
+      const examId = normalizeExamType(selectedExamType);
+      if (!examId || !access.membership.activeExams[examId]) {
+        window.location.assign(`/subscription?exam=${encodeURIComponent(examId ?? selectedExamType)}`);
         return;
       }
       onStartQuiz({ id: quizId, selectedExamType, selectedSubject, selectedYear, mode, numQuestions });
@@ -278,12 +274,12 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
 
                 {!billingLoading && access?.membership.trialActive && (
                   <div className="mb-4 rounded-xl border border-[#EAF2FC] bg-[#EAF2FC] p-3 text-[16px] leading-5 text-[#574F65]">
-                    Your Starter access is available until {new Date(access.membership.trialEndsAt!).toLocaleString()}. Choose one subject per exam body; Student Pro unlocks every subject and quiz mode.
+                    Your three-day trial is available until {new Date(access.membership.trialEndsAt!).toLocaleString()}. AI and PDF quizzes are included; past questions need an active plan for that exam.
                   </div>
                 )}
                 {!billingLoading && access && !access.membership.active && (
                   <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[16px] leading-5 text-amber-900">
-                    Your Starter access has ended. Choose a Student Pro plan to continue practising.
+                    Your trial has ended. Choose an exam plan to continue using study tools.
                     <a href="/subscription" className="ml-2 font-semibold underline">See plans</a>
                   </div>
                 )}
@@ -316,12 +312,14 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
                           <option value="" disabled>{catalogLoading ? 'Loading exam types…' : 'Select Exam Type'}</option>
 
                           {uniqueExamTypes.map((type) => {
-                            return <option key={type} value={type}>{type}</option>;
+                            const examId = normalizeExamType(type);
+                            const unlocked = Boolean(examId && access?.membership.activeExams[examId]);
+                            return <option key={type} value={type}>{type}{unlocked ? '' : ' · plan needed'}</option>;
                           })}
                         </select>
                         {selectedExamLogo && <div className="mt-3 flex items-center gap-3 rounded-xl border border-[#D6E9DC] bg-[#F0F7F2] px-3 py-2"><ExamLogo exam={selectedExamLogo} /><span className="text-[14px] font-semibold text-[#285D48]">{selectedExamLogo.label} practice</span></div>}
                         <p className="mt-1.5 text-[16px] text-slate-500">
-                          Starter access covers one subject per exam body. <a href="/subscription" className="text-[#172947] underline">View Student Pro plans</a>.
+                          Past questions require an active plan for the selected exam. <a href="/subscription" className="text-[#172947] underline">View exam plans</a>.
                         </p>
                       </div>
 

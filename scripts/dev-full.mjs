@@ -8,6 +8,7 @@ const projectRoot = fileURLToPath(new URL('..', import.meta.url));
 dotenv.config({ path: path.join(projectRoot, '.env.local'), quiet: true });
 
 const localDevPort = Number(process.env.LOCAL_DEV_PORT || 3000);
+const localDevHost = process.env.LOCAL_DEV_HOST || '127.0.0.1';
 if (!Number.isInteger(localDevPort) || localDevPort < 1 || localDevPort > 65535) {
   throw new Error('LOCAL_DEV_PORT must be a valid port number');
 }
@@ -82,11 +83,8 @@ vite = await createViteServer({
   server: { middlewareMode: true, hmr: { server: httpServer } },
 });
 
-httpServer.listen(localDevPort, '0.0.0.0', () => {
-  console.log(`Full local app: http://localhost:${localDevPort}`);
-  const requiredNames = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'PAYMENT_RETURN_ORIGIN', 'PAYMENTS_ENABLED'];
-  const missingNames = requiredNames.filter(name => !process.env[name]);
-  if (missingNames.length) console.warn(`Payment configuration still needed: ${missingNames.join(', ')}`);
+httpServer.listen(localDevPort, localDevHost, () => {
+  console.log(`Full local app: http://${localDevHost}:${localDevPort}`);
   const missingQuizNames = ['SUPABASE_SERVICE_ROLE_KEY', 'PAST_QUESTIONS_API_TOKEN']
     .filter(name => !process.env[name]);
   if (missingQuizNames.length) console.warn(`Quiz subjects cannot load until .env.local includes: ${missingQuizNames.join(', ')}`);

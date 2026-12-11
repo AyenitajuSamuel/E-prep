@@ -1,4 +1,4 @@
-import { authenticatedUser, adminClient, BillingPeriod, isBillingPeriod, json, normalizePlanType, PRICE_KOBO } from "../_shared/billing.ts";
+import { authenticatedUser, adminClient, isBillingPeriod, json, normalizePlanType, PRICE_KOBO } from "../_shared/billing.ts";
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return json({});
@@ -20,7 +20,7 @@ Deno.serve(async (request) => {
   if (!secretKey || !appUrl) return json({ error: "Payment checkout is not configured yet." }, 503);
 
   const reference = `iwp_${crypto.randomUUID().replaceAll("-", "")}`;
-  const amount = PRICE_KOBO[billingPeriod as BillingPeriod];
+  const amount = PRICE_KOBO[examType][billingPeriod];
   const db = adminClient();
   const { error: insertError } = await db.from("payments").insert({
     user_id: user.id,

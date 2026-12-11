@@ -1,25 +1,28 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.78.0";
 
-export const EXAM_TYPES = ["jamb", "waec", "neco", "post_utme"] as const;
+export const EXAM_TYPES = ["common-entrance", "junior-waec", "jamb", "waec", "neco"] as const;
 export type ExamType = (typeof EXAM_TYPES)[number];
-export type PlanType = ExamType | "jamb_waec";
+export type PlanType = ExamType;
 export type BillingPeriod = "monthly" | "yearly";
 
-export const PRICE_KOBO: Record<BillingPeriod, number> = {
-  monthly: 50_000,
-  yearly: 500_000,
+export const PRICE_KOBO: Record<ExamType, Record<BillingPeriod, number>> = {
+  "common-entrance": { monthly: 50_000, yearly: 500_000 },
+  "junior-waec": { monthly: 50_000, yearly: 500_000 },
+  jamb: { monthly: 50_000, yearly: 500_000 },
+  waec: { monthly: 50_000, yearly: 500_000 },
+  neco: { monthly: 50_000, yearly: 500_000 },
 };
 
 export function normalizeExamType(value: unknown): ExamType | null {
   if (typeof value !== "string") return null;
-  const normalized = value.trim().toLowerCase().replace(/[\s-]+/g, "_");
-  if (normalized === "utme" || normalized === "jamb_utme") return "jamb";
+  const normalized = value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  if (["utme", "jamb-utme"].includes(normalized)) return "jamb";
+  if (["bece", "junior-waec-bece"].includes(normalized)) return "junior-waec";
   if (EXAM_TYPES.includes(normalized as ExamType)) return normalized as ExamType;
   return null;
 }
 
 export function normalizePlanType(value: unknown): PlanType | null {
-  if (value === "jamb_waec") return value;
   return normalizeExamType(value);
 }
 
