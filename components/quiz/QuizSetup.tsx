@@ -104,10 +104,7 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
       );
 
       if (subjectDetails) {
-        const isSampleExam = selectedExamType.trim().toLowerCase() === 'common entrance';
-        setAvailableYears([...subjectDetails.years].sort((left, right) => (
-          isSampleExam ? left - right : right - left
-        )));
+        setAvailableYears([...subjectDetails.years].sort((left, right) => right - left));
         if (selectedYear && !subjectDetails.years.includes(parseInt(selectedYear))) {
           setSelectedYear('');
         }

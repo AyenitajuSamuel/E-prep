@@ -2,15 +2,16 @@ import { createClient, type User } from "https://esm.sh/@supabase/supabase-js@2.
 
 export const EXAM_TYPES = ["common-entrance", "junior-waec", "jamb", "waec", "neco"] as const;
 export type ExamType = (typeof EXAM_TYPES)[number];
-export type PlanType = ExamType;
+export type PlanType = ExamType | "jamb_waec";
 export type BillingPeriod = "monthly" | "yearly";
 
-export const PRICE_KOBO: Record<ExamType, Record<BillingPeriod, number>> = {
+export const PRICE_KOBO: Record<PlanType, Record<BillingPeriod, number>> = {
   "common-entrance": { monthly: 50_000, yearly: 500_000 },
   "junior-waec": { monthly: 50_000, yearly: 500_000 },
   jamb: { monthly: 50_000, yearly: 500_000 },
   waec: { monthly: 50_000, yearly: 500_000 },
   neco: { monthly: 50_000, yearly: 500_000 },
+  jamb_waec: { monthly: 70_000, yearly: 700_000 },
 };
 
 export function normalizeExamType(value: unknown): ExamType | null {
@@ -23,6 +24,10 @@ export function normalizeExamType(value: unknown): ExamType | null {
 }
 
 export function normalizePlanType(value: unknown): PlanType | null {
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    if (["jamb-waec", "waec-jamb"].includes(normalized)) return "jamb_waec";
+  }
   return normalizeExamType(value);
 }
 

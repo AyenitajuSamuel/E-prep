@@ -250,6 +250,8 @@ button:active:not(:disabled) { transform: translateY(1px); }
 .study-main :is(h1, h2, h3, .font-display), .learning-auth :is(h1, h2, h3, .font-display) { color: var(--iw-ink); font-family: 'DM Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 .study-main p { text-wrap: pretty; }
 .study-main .ui-panel { border-color: var(--iw-border); border-radius: 14px; box-shadow: none; }
+.study-main .subscription-plan-card--active { border: 2px solid #278064; background-color: #f0f7f2; }
+.study-main .subscription-plan-card--bundle { border: 2px solid #2e69bf; background-color: #f4f8fd; }
 .study-main input:not([type="range"]):not([type="file"]), .study-main select, .study-main textarea { border-color: #dce5f1; border-radius: 9px; }
 .study-main input:focus, .study-main select:focus, .study-main textarea:focus { border-color: var(--iw-brand); outline: none; box-shadow: 0 0 0 3px var(--iw-brand-soft); }
 .study-main input[type="range"] { accent-color: var(--iw-brand); }
@@ -579,6 +581,11 @@ html[data-theme="dark"] .ui-panel {
   border-color: var(--iw-border);
   background: var(--iw-surface);
 }
+
+html[data-theme="dark"] .study-main .subscription-plan-card--active { border-color: #74c7a0; background-color: #1d352d; }
+html[data-theme="dark"] .study-main .subscription-plan-card--bundle { border-color: #79aaf4; background-color: #1d3654; }
+html[data-theme="dark"] .subscription-plan-active-badge { background-color: #29483b; color: #b5e4cb; }
+html[data-theme="dark"] .subscription-plan-savings-badge { background-color: #294263; color: #b9d3fa; }
 
 .app-theme-toggle {
   display: grid;
