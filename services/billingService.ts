@@ -11,14 +11,18 @@ async function getFunctionError(error: unknown): Promise<Error> {
           ? payload.error
           : typeof payload?.message === 'string'
             ? payload.message
-            : error.message;
-        return new Error(`${message} (HTTP ${context.status})`);
+            : context.status >= 500
+              ? 'The payment service is temporarily unavailable. Please try again later.'
+              : 'Could not complete the payment request. Please try again.';
+        return new Error(message);
       } catch {
-        return new Error(`${error.message} (HTTP ${context.status})`);
+        return new Error(context.status >= 500
+          ? 'The payment service is temporarily unavailable. Please try again later.'
+          : 'Could not complete the payment request. Please try again.');
       }
     }
   }
-  return error instanceof Error ? error : new Error('Could not contact the payment service.');
+  return new Error('Could not contact the payment service. Check your connection and try again.');
 }
 
 export const EXAMS = [
@@ -51,10 +55,11 @@ export const PLAN_PRICES: Record<BillingPeriod, number> = {
 };
 
 export const PLAN_FEATURES = [
-  'Past questions for the selected exam(s)',
+  'Past questions for the selected exam',
   'AI-generated quizzes',
   'PDF upload quizzes',
-  'Study recommendations and analytics',
+  'AI tutor',
+  'Study recommendations and quiz analytics',
 ];
 
 export interface BillingAccess {

@@ -40,6 +40,20 @@
         }
       }
     </script>
+    <script>
+      (() => {
+        try {
+          const savedTheme = localStorage.getItem('iwanpass-theme');
+          const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+          const theme = savedTheme === 'dark' || savedTheme === 'light'
+            ? savedTheme
+            : prefersDark ? 'dark' : 'light';
+          document.documentElement.dataset.theme = window.location.pathname === '/' ? 'light' : theme;
+        } catch {
+          document.documentElement.dataset.theme = 'light';
+        }
+      })();
+    </script>
 <script type="importmap">
 {
   "imports": {

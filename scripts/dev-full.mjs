@@ -20,6 +20,7 @@ const routeFiles = {
   '/api/webhooks/paystack': '../api/webhooks/paystack.mjs',
   '/api/webhooks/flutterwave': '../api/webhooks/flutterwave.mjs',
   '/api/quiz/access': '../api/quiz/access.mjs',
+  '/api/admin/grant-access': '../api/admin/grant-access.mjs',
   '/api/quiz/catalog': '../api/quiz/catalog.mjs',
   '/api/quiz/past': '../api/quiz/past.mjs',
   '/api/quiz/ai': '../api/quiz/ai.mjs',

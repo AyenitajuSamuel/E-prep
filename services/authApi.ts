@@ -8,11 +8,24 @@ export async function authApi<T>(path: string, init: RequestInit = {}): Promise<
   const headers = new Headers(init.headers);
   headers.set('Authorization', `Bearer ${token}`);
   if (init.body) headers.set('Content-Type', 'application/json');
-  const response = await fetch(path, { ...init, headers });
-  if (!response.headers.get('content-type')?.includes('application/json')) {
-    throw new Error('Study service is unavailable. Run the full app with npm run dev:full.');
+  let response: Response;
+  try {
+    response = await fetch(path, { ...init, headers });
+  } catch {
+    throw new Error('Could not connect to study services. Check your connection and try again.');
   }
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || 'Study service request failed. Please try again.');
+  if (!response.headers.get('content-type')?.includes('application/json')) {
+    throw new Error('Study services are temporarily unavailable. Please try again later.');
+  }
+  let result: { error?: unknown };
+  try {
+    result = await response.json();
+  } catch {
+    throw new Error('Study services are temporarily unavailable. Please try again later.');
+  }
+  if (!response.ok) {
+    if (response.status >= 500) throw new Error('Study services are temporarily unavailable. Please try again later.');
+    throw new Error(typeof result?.error === 'string' ? result.error : 'Could not complete that request. Please try again.');
+  }
   return result as T;
 }

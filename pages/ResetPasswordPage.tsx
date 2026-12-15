@@ -5,6 +5,7 @@ import { fieldErrors, newPasswordSchema } from '../authValidation';
 import { useAuth } from '../contexts/AuthContext';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
+import { authErrorMessage } from '@/services/authMessages';
 
 const ResetPasswordPage: React.FC = () => {
   const { user, loading, updatePassword } = useAuth();
@@ -25,13 +26,13 @@ const ResetPasswordPage: React.FC = () => {
     setIsSubmitting(true);
     try {
       const { error } = await updatePassword(parsed.data.password);
-      if (error) setFormError(error.message);
+      if (error) setFormError(authErrorMessage(error, 'updatePassword'));
       else {
         toast.success('Your password has been updated.');
         navigate({ to: '/dashboard', replace: true });
       }
     } catch {
-      setFormError('Could not update your password. Please try again.');
+      setFormError(authErrorMessage(null, 'updatePassword'));
     } finally {
       setIsSubmitting(false);
     }
@@ -41,10 +42,10 @@ const ResetPasswordPage: React.FC = () => {
     <div className="ui-page study-main flex items-center justify-center p-4 sm:p-8">
       <Card className="w-full max-w-lg space-y-5 rounded-2xl p-6 sm:p-8">
         <div><h1 className="text-[30px] font-semibold leading-tight tracking-[-.03em]">Set a new password</h1><p className="mt-2 text-[16px] leading-6 text-[#60718B]">Choose a password you can remember and keep private.</p></div>
-        {loading ? <p>Checking your reset link...</p> : !user ? (
+        {loading ? <p>Checking your reset link…</p> : !user ? (
           <div className="space-y-4">
             <p>This reset link is invalid or has expired. Request a new link from the sign-in page.</p>
-            <Button type="button" onClick={() => navigate({ to: '/auth' })}>Go to Sign In</Button>
+            <Button type="button" onClick={() => navigate({ to: '/auth' })}>Go to sign in</Button>
           </div>
         ) : (
           <form noValidate onSubmit={handleSubmit} className="space-y-5">
@@ -63,7 +64,7 @@ const ResetPasswordPage: React.FC = () => {
               <input id="confirm-new-password" type={visible ? 'text' : 'password'} autoComplete="new-password" value={confirmPassword} onChange={event => { setConfirmPassword(event.target.value); setErrors(previous => ({ ...previous, confirmPassword: '' })); }} disabled={isSubmitting} aria-invalid={Boolean(errors.confirmPassword)} aria-describedby={errors.confirmPassword ? 'confirm-new-password-error' : undefined} className="w-full rounded-xl border border-[#E2EAF5] bg-white px-3 py-2.5 focus:border-[#2E69BF] focus:outline-none focus:ring-2 focus:ring-[#EAF2FC]" />
               {errors.confirmPassword && <p id="confirm-new-password-error" role="alert" className="mt-1 text-base text-red-600">{errors.confirmPassword}</p>}
             </div>
-            <Button type="submit" className="w-full" isLoading={isSubmitting}>Update Password</Button>
+            <Button type="submit" className="w-full" isLoading={isSubmitting}>Update password</Button>
           </form>
         )}
       </Card>

@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ExamLogo, { examOptions } from '@/components/ExamLogo';
 import { useAuth } from '@/contexts/AuthContext';
-import { BillingAccess, EXAMS, getBillingAccess } from '@/services/billingService';
+import { BillingAccess, EXAMS, getBillingAccess, PLAN_FEATURES } from '@/services/billingService';
 
 type Period = 'monthly' | 'yearly';
 type Membership = BillingAccess;
@@ -12,10 +12,10 @@ const money = (amount: number) => `₦${amount.toLocaleString('en-NG')}`;
 
 async function paymentResponse(response: Response) {
   if (!response.headers.get('content-type')?.includes('application/json')) {
-    throw new Error('Payment service is unavailable. Run the full app with npm run dev:full.');
+    throw new Error('Payment service is temporarily unavailable. Please try again later.');
   }
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error || 'Payment service is unavailable.');
+  if (!response.ok) throw new Error(result.error || 'Could not check your payment. Please try again.');
   return result;
 }
 
@@ -41,11 +41,11 @@ const SubscriptionPage: React.FC = () => {
               ? 'Your payment is still being confirmed. Check again shortly.'
               : 'Payment was not completed. You can try again.');
         })
-        .catch(error => { if (active) setMessage(error.message); });
+        .catch(() => { if (active) setMessage('We could not check your payment yet. Please try again shortly.'); });
     } else {
       getBillingAccess(user.id, user.created_at)
         .then(result => { if (active) setMembership(result); })
-        .catch(error => { if (active) setMessage(error.message || 'Could not load your exam access.'); });
+        .catch(() => { if (active) setMessage('We could not load your exam access. Please try again later.'); });
     }
     return () => { active = false; };
   }, [loading, session?.access_token, user?.id, reference]);
@@ -56,10 +56,10 @@ const SubscriptionPage: React.FC = () => {
         <header className="mb-7 max-w-2xl">
           <p className="mb-2 text-[14px] font-bold uppercase tracking-[.12em] text-[#2E69BF]">Exam plans</p>
           <h1 className="mb-3 text-[34px] font-semibold leading-tight tracking-[-.035em] text-[#172947] sm:text-[42px]">Choose your exam access</h1>
-          <p className="text-[16px] leading-6 text-slate-600">Each plan unlocks past questions for one exam body. Choose another exam whenever you need it.</p>
+          <p className="text-[16px] leading-6 text-slate-600">Each plan unlocks past questions for one exam body and includes the study tools listed below. Add another exam plan whenever you need more past questions.</p>
         </header>
 
-        {membership?.trialActive && membership.trialEndsAt && <p className="mb-5 rounded-xl border border-[#D9E5F2] bg-[#F4F8FD] p-4 text-[15px] leading-6 text-[#405775]">Your three-day trial ends {new Date(membership.trialEndsAt).toLocaleString('en-NG')}. AI and PDF quizzes are available during the trial; past questions need an active plan for that exam.</p>}
+        {membership?.trialActive && membership.trialEndsAt && <p className="mb-5 rounded-xl border border-[#D9E5F2] bg-[#F4F8FD] p-4 text-[15px] leading-6 text-[#405775]">Your three-day trial ends {new Date(membership.trialEndsAt).toLocaleString('en-NG')}. It includes AI-generated and PDF quizzes. AI Tutor and past questions need an active paid exam plan.</p>}
         {membership?.paidActive && <section className="mb-5 rounded-xl border border-[#D6E9DC] bg-[#F0F7F2] p-4 text-[15px] text-[#285D48]">
           <h2 className="font-semibold">Your active exam access</h2>
           <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5">
@@ -85,20 +85,20 @@ const SubscriptionPage: React.FC = () => {
             const examLogo = examOptions.find(item => item.id === exam.id);
             const expiresAt = membership?.activeExams?.[exam.id];
             const isActive = Boolean(expiresAt && new Date(expiresAt).getTime() > Date.now());
-            return <article key={exam.id} className="ui-panel flex min-h-[300px] flex-col p-5 transition duration-150 hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(31,61,104,.08)] sm:p-6">
-              <div className="flex items-center gap-3">
+            const features = [`${exam.name} past questions`, ...PLAN_FEATURES.slice(1)];
+            return <article key={exam.id} className="ui-panel flex min-h-[410px] flex-col p-5 transition duration-150 hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(31,61,104,.08)] sm:p-6">
+              <div className="flex min-h-[58px] items-center gap-3">
                 {examLogo && <ExamLogo exam={examLogo} className="exam-logo--compact rounded-xl bg-[#F4F7FC]" />}
                 <div>
                   <h2 className="text-[21px] font-semibold leading-tight text-[#172947]">{exam.name}</h2>
                   <p className="mt-1 text-[13px] font-semibold text-[#60718B]">{isActive ? `Active until ${new Date(expiresAt!).toLocaleDateString('en-NG')}` : 'Individual exam access'}</p>
                 </div>
               </div>
-              <p className="mt-5 text-[16px] leading-6 text-slate-600">Past questions and practice for {exam.name}.</p>
-              <p className="mt-4 text-[28px] font-bold text-[#172947]">{money(exam[period])}<span className="text-[15px] font-normal text-slate-500">/{period === 'monthly' ? 'month' : 'year'}</span></p>
+              <p className="mt-5 text-[14px] leading-5 text-slate-600">Past questions for {exam.name}, plus every study tool below.</p>
+              <p className="mt-4 tabular-nums text-[30px] font-bold tracking-[-.025em] text-[#172947]">{money(exam[period])}<span className="ml-1 text-[14px] font-medium tracking-normal text-slate-500">/{period === 'monthly' ? 'month' : 'year'}</span></p>
               {period === 'yearly' && <p className="mt-1 text-[13px] text-slate-500">Yearly access · no automatic renewal</p>}
-              <ul className="my-5 flex-1 space-y-2 text-[14px] text-slate-700">
-                <li className="flex gap-2"><CheckCircleIcon className="shrink-0 text-[#278064]" fontSize="small" />Exam-specific past questions</li>
-                <li className="flex gap-2"><CheckCircleIcon className="shrink-0 text-[#278064]" fontSize="small" />Extend access whenever you need</li>
+              <ul className="my-5 flex-1 space-y-2.5 border-t border-[#E2EAF5] pt-4 text-[14px] leading-5 text-slate-700">
+                {features.map(feature => <li key={feature} className="flex items-start gap-2"><CheckCircleIcon className="mt-0.5 shrink-0 text-[#278064]" fontSize="small" /><span>{feature}</span></li>)}
               </ul>
               <Link to="/payment" search={{ plan: exam.id, period }} className="mt-auto inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-[#2E69BF] px-4 text-[15px] font-bold text-white transition hover:bg-[#1E4E90] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B7CCE8]">
                 {isActive ? `Extend ${exam.name} access` : `Choose ${exam.name}`}
@@ -107,7 +107,7 @@ const SubscriptionPage: React.FC = () => {
           })}
         </section>
 
-        <p className="mt-5 text-[14px] leading-5 text-slate-500">A three-day Starter trial includes AI and PDF quizzes. An active plan for any exam also includes those study tools. Payments renew manually.</p>
+        <p className="mt-5 text-[14px] leading-5 text-slate-500">A three-day Starter trial includes AI-generated and PDF quizzes. AI Tutor and exam-specific past questions require an active paid exam plan. Each active plan includes all five features listed on its card. Payments renew manually.</p>
         {!user && <p className="mt-3 text-[14px] text-slate-600"><Link to="/auth" className="font-semibold text-[#2E69BF] underline">Sign in</Link> or create an account to complete checkout.</p>}
       </div>
     </main>

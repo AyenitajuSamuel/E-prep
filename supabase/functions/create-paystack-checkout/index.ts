@@ -1,13 +1,33 @@
-import { authenticatedUser, adminClient, isBillingPeriod, json, normalizePlanType, PRICE_KOBO } from "../_shared/billing.ts";
+import {
+  adminClient,
+  authenticateAppSession,
+  claimPaymentAction,
+  isBillingPeriod,
+  json,
+  normalizePlanType,
+  paymentAuthError,
+  PRICE_KOBO,
+  readBodyLimited,
+} from "../_shared/billing.ts";
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return json({});
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
-  const user = await authenticatedUser(request);
-  if (!user?.email) return json({ error: "Sign in to continue to checkout." }, 401);
+  const auth = await authenticateAppSession(request);
+  if (!auth.user) {
+    const status = auth.failure === "session_check_unavailable" ? 503 : 401;
+    return json({ error: paymentAuthError(auth.failure, "checkout") }, status);
+  }
+  const user = auth.user;
+  if (!user.email) return json({ error: "Add an email address to your account before starting checkout." }, 400);
+  if (Deno.env.get("PAYMENTS_ENABLED") !== "true") {
+    return json({ error: "Checkout is temporarily unavailable. Please try again later." }, 503);
+  }
 
   let body: { examType?: unknown; billingPeriod?: unknown };
-  try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
+  const rawBody = await readBodyLimited(request, 16_384);
+  if (!rawBody) return json({ error: "Request is too large." }, 413);
+  try { body = JSON.parse(new TextDecoder().decode(rawBody)); } catch { return json({ error: "Invalid request." }, 400); }
 
   const examType = normalizePlanType(body.examType);
   const billingPeriod = body.billingPeriod;
@@ -17,7 +37,15 @@ Deno.serve(async (request) => {
 
   const secretKey = Deno.env.get("PAYSTACK_SECRET_KEY");
   const appUrl = Deno.env.get("APP_URL");
-  if (!secretKey || !appUrl) return json({ error: "Payment checkout is not configured yet." }, 503);
+  if (!secretKey || !appUrl) return json({ error: "Checkout is temporarily unavailable. Please try again later." }, 503);
+
+  try {
+    if (!await claimPaymentAction(user.id, "checkout", 5, 600)) {
+      return json({ error: "Too many checkout attempts. Please wait a few minutes and try again." }, 429);
+    }
+  } catch {
+    return json({ error: "Checkout is temporarily unavailable. Please try again shortly." }, 503);
+  }
 
   const reference = `iwp_${crypto.randomUUID().replaceAll("-", "")}`;
   const amount = PRICE_KOBO[examType][billingPeriod];

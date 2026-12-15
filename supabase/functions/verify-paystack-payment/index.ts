@@ -1,14 +1,36 @@
-import { applyVerifiedPayment, authenticatedUser, adminClient, json } from "../_shared/billing.ts";
+import {
+  adminClient,
+  applyVerifiedPayment,
+  authenticateAppSession,
+  claimPaymentAction,
+  json,
+  paymentAuthError,
+  readBodyLimited,
+} from "../_shared/billing.ts";
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return json({});
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
-  const user = await authenticatedUser(request);
-  if (!user) return json({ error: "Sign in to verify this payment." }, 401);
+  const auth = await authenticateAppSession(request);
+  if (!auth.user) {
+    const status = auth.failure === "session_check_unavailable" ? 503 : 401;
+    return json({ error: paymentAuthError(auth.failure, "verify") }, status);
+  }
+  const user = auth.user;
 
   let reference: string;
-  try { reference = String((await request.json()).reference ?? ""); } catch { return json({ error: "Invalid request." }, 400); }
+  const rawBody = await readBodyLimited(request, 16_384);
+  if (!rawBody) return json({ error: "Request is too large." }, 413);
+  try { reference = String(JSON.parse(new TextDecoder().decode(rawBody)).reference ?? ""); } catch { return json({ error: "Invalid request." }, 400); }
   if (!/^iwp_[a-f0-9]{32}$/.test(reference)) return json({ error: "Invalid payment reference." }, 400);
+
+  try {
+    if (!await claimPaymentAction(user.id, "verify", 20, 600)) {
+      return json({ error: "Too many payment verification attempts. Please wait and try again." }, 429);
+    }
+  } catch {
+    return json({ error: "Payment verification is temporarily unavailable." }, 503);
+  }
 
   const db = adminClient();
   const { data: payment, error: paymentError } = await db.from("payments")
@@ -20,7 +42,7 @@ Deno.serve(async (request) => {
   if (payment.status === "paid") return json({ success: true, alreadyApplied: true });
 
   const secretKey = Deno.env.get("PAYSTACK_SECRET_KEY");
-  if (!secretKey) return json({ error: "Payment verification is not configured." }, 503);
+  if (!secretKey) return json({ error: "We could not verify the payment right now. Please try again shortly." }, 503);
   const response = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
     headers: { Authorization: `Bearer ${secretKey}` },
   });

@@ -9,6 +9,7 @@ import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
 import SchoolRoundedIcon from '@mui/icons-material/SchoolRounded';
 import { useAuth } from '@/contexts/AuthContext';
 import BrandLogo from '@/components/BrandLogo';
+import ThemeToggle from '@/components/ThemeToggle';
 
 type AppNavigationProps = { pathname: string };
 
@@ -72,6 +73,7 @@ const AppNavigation = ({ pathname }: AppNavigationProps) => {
                 })}
               </nav>
             )}
+            {pathname !== '/' && <ThemeToggle />}
             <button
               type="button"
               aria-label={isOpen ? 'Close navigation menu' : 'Open navigation menu'}

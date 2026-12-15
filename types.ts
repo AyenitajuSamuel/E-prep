@@ -67,6 +67,12 @@ export interface Quiz {
   questions: Question[];
 }
 
+export interface QuizProgress {
+  currentQuestionIndex: number;
+  answers: Record<string, number>;
+  expiresAt: number;
+}
+
 export interface StudyRecommendation {
   type: 'youtube' | 'book';
   title: string;

@@ -2,10 +2,13 @@ import React from 'react';
 import './App.css'
 import { router } from './router';
 import { RouterProvider } from '@tanstack/react-router';
+import { ThemeProvider } from './contexts/ThemeContext';
 
 const App: React.FC = () => {
   return (
-    <RouterProvider router={router} />
+    <ThemeProvider>
+      <RouterProvider router={router} />
+    </ThemeProvider>
   );
 };
 

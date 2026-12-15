@@ -1,4 +1,4 @@
-import { applyVerifiedPayment, adminClient, json } from "../_shared/billing.ts";
+import { applyVerifiedPayment, adminClient, json, readBodyLimited } from "../_shared/billing.ts";
 
 async function hmacSha512(key: string, data: Uint8Array) {
   const cryptoKey = await crypto.subtle.importKey("raw", new TextEncoder().encode(key), { name: "HMAC", hash: "SHA-512" }, false, ["sign"]);
@@ -42,7 +42,8 @@ async function validSignature(request: Request, rawBody: Uint8Array) {
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return json({});
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
-  const rawBody = new Uint8Array(await request.arrayBuffer());
+  const rawBody = await readBodyLimited(request, 65_536);
+  if (!rawBody) return json({ error: "Payload too large." }, 413);
   if (!await validSignature(request, rawBody)) return json({ error: "Invalid signature." }, 401);
 
   let event: any;
