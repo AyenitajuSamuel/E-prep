@@ -1,16 +1,18 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Quiz, UserAnswer } from '../../types';
+import { Quiz, QuizProgress, UserAnswer } from '../../types';
 import QuestionImage from './QuestionImage';
 
 interface QuizPlayerProps {
   quiz: Quiz;
+  initialProgress: QuizProgress;
   onSubmit: (answers: UserAnswer[]) => void;
+  onProgressChange: (progress: QuizProgress) => void;
 }
 
-const QuizPlayer: React.FC<QuizPlayerProps> = ({ quiz, onSubmit }) => {
-  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
-  const [userAnswers, setUserAnswers] = useState<Map<string, number>>(new Map());
-  const [timeLeft, setTimeLeft] = useState(quiz.questions.length * 60);
+const QuizPlayer: React.FC<QuizPlayerProps> = ({ quiz, initialProgress, onSubmit, onProgressChange }) => {
+  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(initialProgress.currentQuestionIndex);
+  const [userAnswers, setUserAnswers] = useState<Map<string, number>>(() => new Map(Object.entries(initialProgress.answers)));
+  const [timeLeft, setTimeLeft] = useState(() => Math.max(0, Math.ceil((initialProgress.expiresAt - Date.now()) / 1000)));
   const answerRef = useRef(userAnswers);
   const submittedRef = useRef(false);
   answerRef.current = userAnswers;
@@ -34,10 +36,18 @@ const QuizPlayer: React.FC<QuizPlayerProps> = ({ quiz, onSubmit }) => {
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setTimeLeft(previous => Math.max(0, previous - 1));
+      setTimeLeft(Math.max(0, Math.ceil((initialProgress.expiresAt - Date.now()) / 1000)));
     }, 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [initialProgress.expiresAt]);
+
+  useEffect(() => {
+    onProgressChange({
+      currentQuestionIndex,
+      answers: Object.fromEntries(userAnswers),
+      expiresAt: initialProgress.expiresAt,
+    });
+  }, [currentQuestionIndex, userAnswers, initialProgress.expiresAt, onProgressChange]);
 
   useEffect(() => {
     if (timeLeft === 0) handleSubmit();

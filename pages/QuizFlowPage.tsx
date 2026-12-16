@@ -4,28 +4,118 @@ import { v4 as uuidv4 } from 'uuid';
 import QuizSetup from '../components/quiz/QuizSetup';
 import QuizPlayer from '../components/quiz/QuizPlayer';
 import QuizResults from '../components/quiz/QuizResults';
-import { Quiz, QuizSettings, UserAnswer, QuizResult, QuizMode, Question } from '../types';
+import { Quiz, QuizSettings, UserAnswer, QuizResult, QuizMode, Question, QuizProgress } from '../types';
 import { transformQuestions } from '@/helper/transformQuestions';
 import { generateQuizQuestionsFromPdf, generateQuizQuestionsFromTopic } from '../services/geminiService'; // Assuming you put both functions here
 import { fetchAlocQuestions } from '../services/alocApiService';
 import LoaderIcon from '../components/icons/LoaderIcon';
+import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '../integrations/supabase/client';
 import { normalizeExamType } from '@/services/billingService';
 
-type QuizFlowState = 'setup' | 'loading' | 'playing' | 'results';
+type QuizFlowState = 'restoring' | 'setup' | 'loading' | 'playing' | 'results';
+
+type StoredQuizSession = {
+  version: 1;
+  quiz: Quiz;
+  progress: QuizProgress;
+};
+
+const isQuiz = (value: unknown): value is Quiz => {
+  if (!value || typeof value !== 'object') return false;
+  const quiz = value as Quiz;
+  return typeof quiz.id === 'string'
+    && !!quiz.settings && typeof quiz.settings === 'object'
+    && Array.isArray(quiz.questions) && quiz.questions.length > 0
+    && quiz.questions.every(question => question && typeof question.id === 'string' && typeof question.prompt === 'string' && Array.isArray(question.choices));
+};
+
+const saveQuizSession = (key: string, quiz: Quiz, progress: QuizProgress) => {
+  try {
+    const quizForStorage = { ...quiz, settings: { ...quiz.settings, pdfExtractedText: undefined } };
+    localStorage.setItem(key, JSON.stringify({ version: 1, quiz: quizForStorage, progress } satisfies StoredQuizSession));
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const readQuizSession = (key: string): StoredQuizSession | null => {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as Partial<StoredQuizSession>;
+    if (saved.version !== 1 || !isQuiz(saved.quiz) || !saved.progress || !Number.isFinite(saved.progress.expiresAt)) {
+      localStorage.removeItem(key);
+      return null;
+    }
+
+    const currentQuestionIndex = Number.isInteger(saved.progress.currentQuestionIndex)
+      ? Math.max(0, Math.min(saved.progress.currentQuestionIndex, saved.quiz.questions.length - 1))
+      : 0;
+    const answerMap = saved.progress.answers && typeof saved.progress.answers === 'object' ? saved.progress.answers : {};
+    const answers = Object.fromEntries(Object.entries(answerMap).filter(([questionId, answer]) => {
+      const question = saved.quiz!.questions.find(item => item.id === questionId);
+      return question && Number.isInteger(answer) && Number(answer) >= 0 && Number(answer) < question.choices.length;
+    })) as Record<string, number>;
+
+    return {
+      version: 1,
+      quiz: saved.quiz,
+      progress: { currentQuestionIndex, answers, expiresAt: saved.progress.expiresAt },
+    };
+  } catch {
+    try { localStorage.removeItem(key); } catch { /* Ignore unavailable storage. */ }
+    return null;
+  }
+};
 
 interface QuizFlowPageProps {
   onBackToDashboard: () => void;
 }
 
 const QuizFlowPage: React.FC<QuizFlowPageProps> = ({ onBackToDashboard }) => {
-  const [flowState, setFlowState] = useState<QuizFlowState>('setup');
+  const [flowState, setFlowState] = useState<QuizFlowState>('restoring');
   const [currentQuiz, setCurrentQuiz] = useState<Quiz | null>(null);
+  const [quizProgress, setQuizProgress] = useState<QuizProgress | null>(null);
   const [quizResult, setQuizResult] = useState<QuizResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { user } = useAuth();
   const navigate = useNavigate();
  const { quizId } = useSearch({ strict: false }) as { quizId?: string };
+ const activeSessionKey = user ? `iw-active-quiz-v1:${user.id}` : null;
 // const quizId = searchParams.get("quizId");
+
+  useEffect(() => {
+    if (!activeSessionKey) {
+      setFlowState('setup');
+      return;
+    }
+    if (quizId) {
+      setFlowState('restoring');
+      return;
+    }
+
+    const saved = readQuizSession(activeSessionKey);
+    if (saved) {
+      setCurrentQuiz(saved.quiz);
+      setQuizProgress(saved.progress);
+      setError(null);
+      setFlowState('playing');
+    } else {
+      setCurrentQuiz(null);
+      setQuizProgress(null);
+      setFlowState('setup');
+    }
+  }, [activeSessionKey, quizId]);
+
+  const handleProgressChange = useCallback((progress: QuizProgress) => {
+    setQuizProgress(progress);
+    if (!activeSessionKey || !currentQuiz) return;
+    if (!saveQuizSession(activeSessionKey, currentQuiz, progress)) {
+      setError('Your exam is in progress, but this browser could not save it. Keep this tab open until you finish.');
+    }
+  }, [activeSessionKey, currentQuiz]);
 
 const handleLoadHistory = async (quizAttemptId: string) => {
   try {
@@ -55,9 +145,6 @@ const handleLoadHistory = async (quizAttemptId: string) => {
 
     if (resultError) throw resultError;
 
-    console.log(attempt, "fetched attempt");
-    console.log(resultData, "fetched result");
-
     // 3. Rehydrate result
     const rehydratedResult: QuizResult = {
       score: resultData.score,
@@ -76,9 +163,6 @@ const handleLoadHistory = async (quizAttemptId: string) => {
       }
     };
 
-    console.log(rehydratedQuiz, "rehydratedQuiz");
-    console.log(rehydratedResult, "rehydratedResult");
-
     // 5. Update context
     setCurrentQuiz(rehydratedQuiz);
     setQuizResult(rehydratedResult);
@@ -87,8 +171,9 @@ const handleLoadHistory = async (quizAttemptId: string) => {
     setFlowState("results");
 
   } catch (error) {
-    console.error("Error loading history:", error);
-    alert("Could not load quiz details.");
+    console.error('Could not load quiz history:', error);
+    setError('We could not load this quiz. Please try again.');
+    setFlowState('setup');
   }
 };
 
@@ -100,16 +185,13 @@ const handleLoadHistory = async (quizAttemptId: string) => {
       let questions: Question[] = [];
 
       if (settings.mode === QuizMode.PAST_QUESTIONS) {
-          console.log(settings, 'settings in past questions');
         // questions = await fetchPastQuestions(settings.topic.id, settings.numQuestions);
         const fetchedQuestions = await fetchAlocQuestions({
           subject: settings.selectedSubject!,
           year: Number(settings.selectedYear),
           type: settings.selectedExamType!,
         });
-        console.log(fetchedQuestions, 'fetchedQuestions');
   const transformed = transformQuestions(fetchedQuestions);
-  console.log(transformed, 'transformed');
   questions = transformed.questions.map(q => ({
     ...q,
     topicId: settings.id
@@ -120,7 +202,6 @@ const handleLoadHistory = async (quizAttemptId: string) => {
           throw new Error("Topic not provided for AI generated quiz.");
         }
         const generatedQuestions = await generateQuizQuestionsFromTopic(settings.topic, settings.numQuestions);
-        console.log(generatedQuestions, 'generatedQuestions from gemini (topic)');
         questions = generatedQuestions?.map(q => ({
           ...q,
           id: uuidv4(),
@@ -136,9 +217,7 @@ const handleLoadHistory = async (quizAttemptId: string) => {
         // have already returned the full text in the initial upload response
         // which could then be passed here. For simplicity, assume generateQuizQuestionsFromPdf
         // takes the ID and handles fetching.
-        console.log(settings, 'pdfContentId in quiz flow');
         const generatedQuestions = await generateQuizQuestionsFromPdf(settings.pdfExtractedText, settings.numQuestions);
-        console.log(generatedQuestions, 'generatedQuestions from gemini (pdf)');
         questions = generatedQuestions?.map(q => ({
           ...q,
           id: uuidv4(),
@@ -159,19 +238,29 @@ const handleLoadHistory = async (quizAttemptId: string) => {
         settings,
         questions,
       };
+      const progress: QuizProgress = {
+        currentQuestionIndex: 0,
+        answers: {},
+        expiresAt: Date.now() + questions.length * 60_000,
+      };
+      setQuizProgress(progress);
+      if (activeSessionKey && !saveQuizSession(activeSessionKey, newQuiz, progress)) {
+        setError('Your exam is in progress, but this browser could not save it. Keep this tab open until you finish.');
+      }
       setCurrentQuiz(newQuiz);
       setFlowState('playing');
     } catch (err: any) {
-      console.error("Error starting quiz:", err);
-      setError(err.message || 'An unexpected error occurred while starting the quiz.');
+      console.error('Could not start quiz:', err);
+      setError('We could not start your quiz. Check your selections and try again.');
       setFlowState('setup');
     }
-  }, []);
+  }, [activeSessionKey]);
 
   const handleSubmitQuiz = useCallback(async (answers: UserAnswer[]) => {
     if (!currentQuiz) return;
-    console.log(currentQuiz, 'currentQuiz on submit');
-    console.log(answers, 'answers on submit');
+    if (activeSessionKey) {
+      try { localStorage.removeItem(activeSessionKey); } catch { /* Results can still be shown without storage access. */ }
+    }
     const correctAnswers = answers.filter(a => a.isCorrect).length;
     const score = Math.round((correctAnswers / currentQuiz.questions.length) * 100);
 
@@ -239,7 +328,7 @@ if (quizError) throw quizError;
 const newQuizId = quizData.id;
 
 // 2. Insert into quiz_attempts table (Linking via quiz_id)
-const { data: attemptData, error: attemptError } = await supabase
+const { error: attemptError } = await supabase
   .from('quiz_attempts')
   .insert({
     quiz_id: newQuizId, // <--- Linked here
@@ -254,13 +343,12 @@ const { data: attemptData, error: attemptError } = await supabase
     time_limit_seconds: currentQuiz.settings.numQuestions * 60,
     created_at: new Date().toISOString(),
     completed_at: new Date().toISOString()
-  })
-  .select();
+  });
 
 if (attemptError) throw attemptError;
 
 // 3. Insert into quiz_results table (Linking via quiz_id)
-const { data: resulttData, error: resultError } = await supabase
+const { error: resultError } = await supabase
   .from('quiz_results')
   .insert({
     quiz_id: newQuizId, // <--- Linked here
@@ -268,35 +356,43 @@ const { data: resulttData, error: resultError } = await supabase
     score: result?.score,
     answers: result?.answers,
     topic_performance: result?.topicPerformance
-  })
-  .select();
+  });
 
 if (resultError) throw resultError;
-
-console.log("✅ Quiz inserted:", quizData);
-console.log("✅ Attempt inserted:", attemptData);
-console.log("✅ Attempt inserted:", resulttData);
 
 setFlowState("results");
     }
     catch (err) {
-      console.error('Error submitting quiz:', err);
-      setError('Failed to save quiz results. Please try again.');
+      console.error('Could not save quiz results:', err);
+      setError('Your results are shown, but could not be saved to your account.');
       setFlowState('results'); // Still show results, but indicate save failure
     }
-  }, [currentQuiz]);
+  }, [activeSessionKey, currentQuiz]);
 
   const handleRestart = useCallback(() => {
     if (currentQuiz) {
+      const progress: QuizProgress = {
+        currentQuestionIndex: 0,
+        answers: {},
+        expiresAt: Date.now() + currentQuiz.questions.length * 60_000,
+      };
+      setQuizProgress(progress);
+      if (activeSessionKey && !saveQuizSession(activeSessionKey, currentQuiz, progress)) {
+        setError('Your exam is in progress, but this browser could not save it. Keep this tab open until you finish.');
+      }
       setFlowState('playing');
     }
-  }, [currentQuiz]);
+  }, [activeSessionKey, currentQuiz]);
 
   const handleNewQuiz = useCallback(() => {
+    if (activeSessionKey) {
+      try { localStorage.removeItem(activeSessionKey); } catch { /* Ignore unavailable storage. */ }
+    }
     setCurrentQuiz(null);
+    setQuizProgress(null);
     setQuizResult(null);
     setFlowState('setup');
-  }, []);
+  }, [activeSessionKey]);
 
   const handleBackToDashboard = () => {
     navigate({to: '/dashboard'});
@@ -304,17 +400,24 @@ setFlowState("results");
 
   const renderContent = () => {
     switch (flowState) {
+      case 'restoring':
+        return (
+          <div className="flex flex-col items-center justify-center h-96">
+            <LoaderIcon className="w-16 h-16 animate-spin text-[#172947]" />
+            <p className="mt-4 text-xl text-gray-700">Restoring your quiz…</p>
+          </div>
+        );
       case 'setup':
         return <QuizSetup onStartQuiz={handleStartQuiz} />;
       case 'loading':
         return (
           <div className="flex flex-col items-center justify-center h-96">
             <LoaderIcon className="w-16 h-16 animate-spin text-[#172947]" />
-            <p className="mt-4 text-xl text-gray-700">Generating your quiz...</p>
+            <p className="mt-4 text-xl text-gray-700">Preparing your questions…</p>
           </div>
         );
       case 'playing':
-        return currentQuiz && <QuizPlayer quiz={currentQuiz} onSubmit={handleSubmitQuiz} />;
+        return currentQuiz && quizProgress && <QuizPlayer quiz={currentQuiz} initialProgress={quizProgress} onProgressChange={handleProgressChange} onSubmit={handleSubmitQuiz} />;
       case 'results':
         return currentQuiz && quizResult && <QuizResults quiz={currentQuiz} result={quizResult} onRestart={handleRestart} onNewQuiz={handleNewQuiz} />;
       default:
@@ -337,7 +440,6 @@ setFlowState("results");
       )}
       {error && (
         <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg relative mb-6" role="alert">
-          <strong className="font-bold">Error: </strong>
           <span className="block sm:inline">{error}</span>
         </div>
       )}

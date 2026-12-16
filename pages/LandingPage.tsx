@@ -31,9 +31,6 @@ const featuredExams = [
   { label: 'WAEC', logo: 'https://waecinternational.org/timetable/images/logo.png' },
   { label: 'NECO', logo: 'https://ssceexternal.neco.gov.ng/assets/neco-logo.df6f9256.png' },
   { label: 'JAMB', logo: 'https://centres.jamb.gov.ng/assets/images/icon/jamblogo.png' },
-  { label: 'NABTEB', logo: 'https://nabteb.gov.ng/wp-content/uploads/2021/09/logonew.png' },
-  { label: 'IELTS', logo: 'https://upload.wikimedia.org/wikipedia/commons/7/7f/IELTS_logo.svg' },
-  { label: 'TOEFL', logo: 'https://indoeuropean.in/assets/images/coaching/tests/3.png' },
 ];
 
 const landingPhotos = {
@@ -198,7 +195,7 @@ const LandingPage = () => (
         <div className="learning-section-inner learning-faq-inner">
           <div><h2 id="faq-title" className="learning-display learning-section-title">Ready when you are.</h2><p>A few things to know before you begin.</p></div>
           <div className="learning-faq-list">
-            <details><summary>Which exams can I prepare for?<span className="learning-faq-toggle" aria-hidden="true" /></summary><p>Prepare for Common Entrance, JAMB, WAEC, NECO, Junior WAEC, and Post-UTME. More exam paths are coming soon.</p></details>
+            <details><summary>Which exams can I prepare for?<span className="learning-faq-toggle" aria-hidden="true" /></summary><p>Prepare for Common Entrance, JAMB, WAEC, NECO, and Junior WAEC.</p></details>
             <details><summary>Do I need to know how to use AI tools?<span className="learning-faq-toggle" aria-hidden="true" /></summary><p>No. Choose a topic and ask the tutor a question in everyday language, or use past questions to practise.</p></details>
             <details><summary>Can I use my own study material?<span className="learning-faq-toggle" aria-hidden="true" /></summary><p>Yes. You can create a quiz from a topic or an uploaded PDF in your study space.</p></details>
           </div>

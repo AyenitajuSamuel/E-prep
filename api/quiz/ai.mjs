@@ -72,6 +72,9 @@ export async function POST(request) {
     try { body = await readJson(request, 60_000); }
     catch { return json({ error: 'Invalid AI request.' }, 400); }
     const membership = await currentMembership(user);
+    if (body?.action === 'tutor' && !membership.paidActive) {
+      return json({ error: 'AI Tutor requires an active paid exam plan.', upgradeRequired: true }, 403);
+    }
     if (!membership.active) return json({ error: 'Subscribe to use study tools.', upgradeRequired: true }, 403);
 
     if (body?.action === 'topic' || body?.action === 'pdf') {

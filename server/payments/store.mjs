@@ -10,11 +10,40 @@ export function supabaseAdmin() {
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
+export async function claimPaymentAction(userId, action, limit, windowSeconds) {
+  const { data, error } = await supabaseAdmin().rpc('claim_payment_action', {
+    p_user_id: userId,
+    p_action: action,
+    p_limit: limit,
+    p_window_seconds: windowSeconds,
+  });
+  if (error || typeof data !== 'boolean') {
+    console.error('Could not check payment action limit', error);
+    throw new Error('Payment action limit is unavailable');
+  }
+  return data;
+}
+
 export async function authenticatedUser(request) {
   const match = /^Bearer (\S+)$/i.exec(request.headers.get('authorization') || '');
   if (!match) return null;
-  const { data, error } = await supabaseAdmin().auth.getUser(match[1]);
+  const admin = supabaseAdmin();
+  const { data, error } = await admin.auth.getUser(match[1]);
   if (error || !data.user?.email) return null;
+
+  // These server routes use service-role queries after authentication, so also
+  // validate the caller's app session with their own JWT before proceeding.
+  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const publishableKey = process.env.SUPABASE_ANON_KEY
+    || process.env.SUPABASE_PUBLISHABLE_KEY
+    || process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !publishableKey) return null;
+  const userClient = createClient(url, publishableKey, {
+    global: { headers: { Authorization: `Bearer ${match[1]}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: isCurrentSession, error: sessionError } = await userClient.rpc('is_current_app_session');
+  if (sessionError || isCurrentSession !== true) return null;
   return data.user;
 }
 

@@ -16,6 +16,10 @@ Use `.env.local` for your local values. Keep `.env.example` as the committed lis
 
 In Supabase Authentication → URL Configuration, allow `http://localhost:3000/auth` for sign-up confirmation and `http://localhost:3000/reset-password` for password recovery. Add the equivalent URLs for each deployed origin. Set the Site URL to the correct deployment origin. If you use custom email templates, ensure they honor the redirect URL passed by the app.
 
+## App-managed single session
+
+The app limits each account to one active app session without the Supabase Pro setting. Before deploying the frontend changes, apply [`supabase/migrations/202612140001_app_managed_sessions.sql`](supabase/migrations/202612140001_app_managed_sessions.sql) to the Supabase project in the SQL Editor or with the Supabase CLI. A new sign-in replaces the prior session; the previous app signs out and its requests are rejected by database policies on RLS-enabled tables and by authenticated server APIs. Page refreshes keep the same Supabase session and do not claim a new slot.
+
 ## Brand password reset emails
 
 Password reset emails are sent by Supabase Auth; the sender name and address cannot be changed in this frontend or in Vercel environment variables.
@@ -39,19 +43,21 @@ Students buy access separately for each supported exam. One plan unlocks past qu
 | --- | ---: | ---: |
 | Common Entrance, Junior WAEC, WAEC, NECO, or JAMB | ₦500 | ₦5,000 |
 
-Paystack offers hosted checkout. OPay is shown as coming soon. One verified payment grants one month or one year of access for the selected exam. Payments are manual; there is no automatic charge. A renewal extends the current expiry for that exam. The Edge Functions own prices, verify gateway results, and apply each order only once. The frontend never marks a redirect as payment success. Existing unexpired all-exam memberships are copied into exam entitlements by the migration below and remain active through their original expiry.
+Administrators can grant an existing account one month or one year of access to a selected exam from `/uzorisadmin`. The grant starts when no access is active, or extends the current expiry for that exam. The API verifies the signed-in user's `admin` role; apply [`supabase/migrations/202612110003_admin_exam_access.sql`](supabase/migrations/202612110003_admin_exam_access.sql) before using this feature.
+
+Paystack offers hosted checkout. One verified payment grants one month or one year of access for the selected exam. Payments are manual; there is no automatic charge. A renewal extends the current expiry for that exam. The Edge Functions own prices, verify gateway results, and apply each order only once. The frontend never marks a redirect as payment success. Existing unexpired all-exam memberships are copied into exam entitlements by the migration below and remain active through their original expiry.
 
 ### Test a gateway from the local app
 
 1. Apply the SQL migrations below to a test Supabase project. Payment keys are configured as Supabase Edge Function secrets; they do not go in `.env.local`.
-2. Deploy `create-paystack-checkout`, `verify-paystack-payment`, and `paystack-webhook`. Set the Supabase secrets `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRET`, and `APP_URL` (the app's public origin). For local browser testing, expose the local app through a public HTTPS tunnel and set `APP_URL` to that tunnel origin.
+2. Deploy `create-paystack-checkout`, `verify-paystack-payment`, and `paystack-webhook`. Set the Supabase secrets `PAYMENTS_ENABLED=true`, `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRET`, and `APP_URL` (the app's public origin). Set `PAYMENTS_ENABLED=false` in Supabase and the server API environment to pause checkout across both payment routes. For local browser testing, expose the local app through a public HTTPS tunnel and set `APP_URL` to that tunnel origin.
 3. Set Paystack's webhook URL to `https://<project-ref>.supabase.co/functions/v1/paystack-webhook`. If testing locally, open the app through the tunnel before signing in and allow `<tunnel-origin>/auth` in Supabase Auth redirect settings.
 4. Create a test account, choose an exam and billing period on `/subscription`, then use Paystack's test details. Confirm the callback page and the matching `payments.status` and `exam_entitlements` rows. Repeat for another exam and confirm its access is independent. Cancel another checkout and confirm it does not grant access.
 
 Before testing real payments:
 
-1. Apply [`supabase/migrations/202611270001_billing.sql`](supabase/migrations/202611270001_billing.sql), the existing trial and payment migrations, and then [`supabase/migrations/202612110001_exam_specific_access.sql`](supabase/migrations/202612110001_exam_specific_access.sql) and [`supabase/migrations/202612110002_edge_exam_billing.sql`](supabase/migrations/202612110002_edge_exam_billing.sql). The last migration updates the Edge Function payment grant to issue access for the selected exam.
-2. Set `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRET`, and `APP_URL` as Supabase Edge Function secrets, for example with `supabase secrets set PAYSTACK_SECRET_KEY=sk_test_... PAYSTACK_WEBHOOK_SECRET=whsec_... APP_URL=https://app.iwanpass.com`. Use Paystack test keys first; keep secrets out of Vercel frontend variables and `.env.local`.
+1. Apply [`supabase/migrations/202611270001_billing.sql`](supabase/migrations/202611270001_billing.sql), the existing trial and payment migrations, and then [`supabase/migrations/202612110001_exam_specific_access.sql`](supabase/migrations/202612110001_exam_specific_access.sql), [`supabase/migrations/202612110002_edge_exam_billing.sql`](supabase/migrations/202612110002_edge_exam_billing.sql), [`supabase/migrations/202612110003_admin_exam_access.sql`](supabase/migrations/202612110003_admin_exam_access.sql), [`supabase/migrations/202612140001_app_managed_sessions.sql`](supabase/migrations/202612140001_app_managed_sessions.sql), and [`supabase/migrations/202612140002_payment_action_limits.sql`](supabase/migrations/202612140002_payment_action_limits.sql). These migrations support exam-specific billing, admin-granted access, one active app session, and per-account checkout and verification limits.
+2. Set `PAYMENTS_ENABLED=true`, `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRET`, and `APP_URL` as Supabase Edge Function secrets, for example with `supabase secrets set PAYMENTS_ENABLED=true PAYSTACK_SECRET_KEY=sk_test_... PAYSTACK_WEBHOOK_SECRET=whsec_... APP_URL=https://app.iwanpass.com`. Set `PAYMENTS_ENABLED=false` in Supabase and the server API environment to pause checkout across both payment routes. Use Paystack test keys first; keep secrets out of Vercel frontend variables and `.env.local`.
 3. Deploy the three Paystack Edge Functions. Configure Paystack's webhook URL as `https://<project-ref>.supabase.co/functions/v1/paystack-webhook`.
 4. Make monthly and yearly test payments for separate exams. Verify only the purchased exam unlocks, renewals extend that exam's expiry, and the same payment cannot grant access twice. Test cancelled and pending payments before switching to live keys.
 

@@ -21,17 +21,13 @@ function renderStartupMessage(title: string, content: React.ReactNode) {
 }
 
 if (issues.length > 0) {
-  renderStartupMessage('Local setup needed', <>
-    <p>The app needs its Supabase configuration before it can start.</p>
-    <p>Copy <code>.env.example</code> to <code>.env.local</code> in the project folder, then replace these placeholder values with your Supabase project values:</p>
-    <ul>{issues.map((name) => <li key={name}><code>{name}</code></li>)}</ul>
-    <p>Restart <code>npm run dev</code> after saving the file.</p>
-  </>);
+  console.error('App configuration is incomplete:', issues);
+  renderStartupMessage('iWanPass is temporarily unavailable', <p>Please try again later.</p>);
 } else {
   import('./App')
     .then(({ default: App }) => root.render(<React.StrictMode><App /></React.StrictMode>))
     .catch((error) => {
       console.error('App failed to start:', error);
-      renderStartupMessage('App could not start', <p>Check the browser console for the error, then reload this page.</p>);
+      renderStartupMessage('iWanPass is temporarily unavailable', <p>Please refresh the page. If the problem continues, try again later.</p>);
     });
 }

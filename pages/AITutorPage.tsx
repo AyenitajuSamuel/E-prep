@@ -1,7 +1,11 @@
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { Link } from '@tanstack/react-router';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
 import { generateTutorResponse, type TutorTurn } from '@/services/geminiService';
+import { useAuth } from '@/contexts/AuthContext';
+import { getBillingAccess, type BillingAccess } from '@/services/billingService';
 
 type TutorMessage = TutorTurn & {
   id: string;
@@ -16,10 +20,32 @@ const suggestions = [
 ];
 
 const AITutorPage = () => {
+  const { user, loading: authLoading } = useAuth();
+  const [billingAccess, setBillingAccess] = useState<BillingAccess | null>(null);
+  const [accessLoading, setAccessLoading] = useState(true);
+  const [accessError, setAccessError] = useState(false);
+  const [accessRetry, setAccessRetry] = useState(0);
   const [messages, setMessages] = useState<TutorMessage[]>([]);
   const [input, setInput] = useState('');
   const [isSending, setIsSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (authLoading) return;
+    if (!user) {
+      setAccessLoading(false);
+      return;
+    }
+
+    let active = true;
+    setAccessLoading(true);
+    setAccessError(false);
+    getBillingAccess(user.id, user.created_at)
+      .then(access => { if (active) setBillingAccess(access); })
+      .catch(() => { if (active) setAccessError(true); })
+      .finally(() => { if (active) setAccessLoading(false); });
+    return () => { active = false; };
+  }, [authLoading, user?.id, user?.created_at, accessRetry]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -78,6 +104,73 @@ const AITutorPage = () => {
   const startNewChat = () => {
     if (!isSending) setMessages([]);
   };
+
+  if (authLoading || accessLoading) {
+    return (
+      <div className="ui-page">
+        <main className="study-main ai-tutor-main min-h-screen">
+          <div className="mx-auto max-w-[720px]">
+            <section role="status" className="ui-panel rounded-2xl p-6 text-[16px] text-slate-600">
+              Checking your AI Tutor access…
+            </section>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (accessError) {
+    return (
+      <div className="ui-page">
+        <main className="study-main ai-tutor-main min-h-screen">
+          <div className="mx-auto max-w-[720px]">
+            <section className="ui-panel rounded-2xl p-6 sm:p-8">
+              <h1 className="text-[28px] font-semibold text-[#172947]">We couldn’t check your access</h1>
+              <p className="mt-2 text-[16px] leading-6 text-slate-600">Try again to check whether your paid exam plan includes the AI Tutor.</p>
+              <div className="mt-5 flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={() => { setAccessLoading(true); setAccessRetry(value => value + 1); }}
+                  className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#2E69BF] px-5 text-[15px] font-bold text-white transition hover:bg-[#1E4E90]"
+                >
+                  Check again
+                </button>
+                <Link to="/subscription" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#D6E1EF] px-5 text-[15px] font-semibold text-[#172947] transition hover:bg-[#F4F7FC]">
+                  View exam plans
+                </Link>
+              </div>
+            </section>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (!billingAccess?.paidActive) {
+    return (
+      <div className="ui-page">
+        <main className="study-main ai-tutor-main min-h-screen">
+          <div className="mx-auto max-w-[720px]">
+            <section className="ui-panel rounded-2xl p-6 sm:p-8">
+              <div className="mb-5 grid h-12 w-12 place-items-center rounded-xl bg-[#EAF2FC] text-[#2E69BF]">
+                <LockOutlinedIcon aria-hidden="true" />
+              </div>
+              <h1 className="text-[30px] font-semibold tracking-[-.02em] text-[#172947]">Unlock the AI Tutor</h1>
+              <p className="mt-2 text-[16px] leading-6 text-slate-600">AI Tutor access is included with any active paid exam plan.</p>
+              {billingAccess?.trialActive && (
+                <p className="mt-4 rounded-xl border border-[#D9E5F2] bg-[#F4F8FD] p-4 text-[15px] leading-6 text-slate-700">
+                  Your three-day trial includes AI-generated and PDF quizzes. Choose a paid exam plan to unlock the AI Tutor and exam-specific past questions.
+                </p>
+              )}
+              <Link to="/subscription" className="mt-6 inline-flex min-h-11 items-center justify-center rounded-xl bg-[#2E69BF] px-5 text-[15px] font-bold text-white transition hover:bg-[#1E4E90] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B7CCE8]">
+                View exam plans
+              </Link>
+            </section>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="ui-page">

@@ -19,7 +19,6 @@ const SUBJECTS = ['Mathematics', 'English', 'Biology', 'Chemistry', 'Physics', '
 const DashboardPage = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [profile, setProfile] = useState<any>(null);
   const [membership, setMembership] = useState<Membership | null>(null);
   const [quizzes, setQuizzes] = useState<QuizRow[]>([]);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
@@ -43,13 +42,9 @@ const DashboardPage = () => {
 
     let active = true;
     const load = async () => {
-      const [profileResult, quizResult] = await Promise.all([
-        supabase.from('profiles').select('*').eq('id', user.id).maybeSingle(),
-        supabase.from('quizzes').select('id, score, created_at, subject, exam').eq('user_id', user.id).eq('completed', true).order('created_at', { ascending: false }).limit(8),
-      ]);
+      const { data: quizData } = await supabase.from('quizzes').select('id, score, created_at, subject, exam').eq('user_id', user.id).eq('completed', true).order('created_at', { ascending: false }).limit(8);
       if (!active) return;
-      setProfile(profileResult.data ?? null);
-      setQuizzes((quizResult.data ?? []) as QuizRow[]);
+      setQuizzes((quizData ?? []) as QuizRow[]);
     };
     void load();
     prefetchQuizCatalog();
@@ -65,7 +60,7 @@ const DashboardPage = () => {
     : 0;
   const goalProgress = Math.min(100, Math.max(0, (average / targetScore) * 100));
   const latestScore = scoredQuizzes[0]?.score ?? 0;
-  const firstName = (profile?.full_name || user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Learner').split(' ')[0];
+  const firstName = (user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Learner').split(' ')[0];
   const selectedExamKey = exam.trim().toLowerCase().replace(/[\s-]+/g, '_');
   const selectedExamLogo = examOptions.find(option => option.label.toLowerCase() === exam.trim().toLowerCase())
     ?? examOptions.find(option => option.id.replace(/-/g, '_') === selectedExamKey || (option.id === 'jamb' && selectedExamKey === 'utme'));
@@ -197,7 +192,7 @@ const DashboardPage = () => {
 
       <AnimatePresence>
         {onboardingOpen && <motion.div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#172947]/55 p-4 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-          <motion.section role="dialog" aria-modal="true" aria-labelledby="onboarding-title" className="relative w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-[0_24px_80px_rgba(25,31,46,.25)]" initial={{ opacity: 0, y: 18, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10 }}>
+          <motion.section role="dialog" aria-modal="true" aria-labelledby="onboarding-title" className="dashboard-onboarding relative w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-[0_24px_80px_rgba(25,31,46,.25)]" initial={{ opacity: 0, y: 18, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10 }}>
             <div className="h-1.5 bg-slate-100"><div className="h-full bg-[#2E69BF] transition-all" style={{ width: `${((step + 1) / 3) * 100}%` }} /></div>
             <button type="button" aria-label="Skip onboarding" onClick={() => void completeOnboarding(true)} className="absolute right-4 top-4 rounded-full p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900"><CloseRoundedIcon fontSize="small" /></button>
             <div className="p-6 sm:p-8">

@@ -11,14 +11,18 @@ async function getFunctionError(error: unknown): Promise<Error> {
           ? payload.error
           : typeof payload?.message === 'string'
             ? payload.message
-            : error.message;
-        return new Error(`${message} (HTTP ${context.status})`);
+            : context.status >= 500
+              ? 'The payment service is temporarily unavailable. Please try again later.'
+              : 'Could not complete the payment request. Please try again.';
+        return new Error(message);
       } catch {
-        return new Error(`${error.message} (HTTP ${context.status})`);
+        return new Error(context.status >= 500
+          ? 'The payment service is temporarily unavailable. Please try again later.'
+          : 'Could not complete the payment request. Please try again.');
       }
     }
   }
-  return error instanceof Error ? error : new Error('Could not contact the payment service.');
+  return new Error('Could not contact the payment service. Check your connection and try again.');
 }
 
 export const EXAMS = [
@@ -37,12 +41,34 @@ export const EXAM_LABELS = {
   neco: 'NECO',
 } as const;
 
+export const BUNDLE_PLAN = {
+  id: 'jamb_waec',
+  name: 'WAEC + JAMB',
+  monthly: 700,
+  yearly: 7_000,
+  exams: ['waec', 'jamb'],
+} as const;
+
 export type PaidExamType = keyof typeof EXAM_LABELS;
-export type PlanType = PaidExamType;
+export type PlanType = PaidExamType | typeof BUNDLE_PLAN.id;
+export type PlanOption = {
+  id: PlanType;
+  name: string;
+  monthly: number;
+  yearly: number;
+  exams: readonly PaidExamType[];
+};
+
+export const PLAN_OPTIONS: PlanOption[] = [
+  BUNDLE_PLAN,
+  ...EXAMS.map(exam => ({ ...exam, exams: [exam.id] })),
+];
+
 export type BillingPeriod = 'monthly' | 'yearly';
 
 export const PLAN_LABELS: Record<PlanType, string> = {
   ...EXAM_LABELS,
+  'jamb_waec': BUNDLE_PLAN.name,
 };
 
 export const PLAN_PRICES: Record<BillingPeriod, number> = {
@@ -51,10 +77,11 @@ export const PLAN_PRICES: Record<BillingPeriod, number> = {
 };
 
 export const PLAN_FEATURES = [
-  'Past questions for the selected exam(s)',
+  'Past questions for the selected exam',
   'AI-generated quizzes',
   'PDF upload quizzes',
-  'Study recommendations and analytics',
+  'AI tutor',
+  'Study recommendations and quiz analytics',
 ];
 
 export interface BillingAccess {
@@ -77,6 +104,8 @@ export function normalizeExamType(value: string): PaidExamType | null {
 }
 
 export function normalizePlanType(value: string): PlanType | null {
+  const normalized = value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  if (['jamb-waec', 'waec-jamb'].includes(normalized)) return BUNDLE_PLAN.id;
   return normalizeExamType(value);
 }
 

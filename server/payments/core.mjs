@@ -6,6 +6,10 @@ export const EXAMS = Object.freeze([
   { id: 'jamb', name: 'JAMB', monthly: 500, yearly: 5_000 },
 ]);
 
+export const BUNDLE_PLANS = Object.freeze([
+  { id: 'jamb_waec', name: 'WAEC + JAMB', monthly: 700, yearly: 7_000 },
+]);
+
 export const PROVIDERS = Object.freeze(['opay', 'paystack', 'flutterwave']);
 
 export function isProvider(value) { return PROVIDERS.includes(value); }
@@ -19,7 +23,7 @@ export function normalizeExamId(value) {
 }
 
 export function pricedPlan(examType, billingPeriod) {
-  const exam = EXAMS.find((item) => item.id === examType);
+  const exam = [...EXAMS, ...BUNDLE_PLANS].find((item) => item.id === examType);
   if (!exam || !['monthly', 'yearly'].includes(billingPeriod)) return null;
   const amountNaira = exam[billingPeriod];
   return { id: exam.id, examType, examName: exam.name, billingPeriod, amountNaira, amountMinor: amountNaira * 100, currency: 'NGN' };

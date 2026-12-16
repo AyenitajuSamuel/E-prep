@@ -5,12 +5,43 @@ import type { Database } from './types';
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
+type SessionPersistence = 'session' | 'persistent';
+let sessionPersistence: SessionPersistence = 'session';
+
+const authStorage = {
+  getItem(key: string) {
+    const temporaryValue = window.sessionStorage.getItem(key);
+    if (temporaryValue !== null) {
+      sessionPersistence = 'session';
+      return temporaryValue;
+    }
+
+    const persistentValue = window.localStorage.getItem(key);
+    if (persistentValue !== null) sessionPersistence = 'persistent';
+    return persistentValue;
+  },
+  setItem(key: string, value: string) {
+    const destination = sessionPersistence === 'persistent' ? window.localStorage : window.sessionStorage;
+    const other = sessionPersistence === 'persistent' ? window.sessionStorage : window.localStorage;
+    other.removeItem(key);
+    destination.setItem(key, value);
+  },
+  removeItem(key: string) {
+    window.sessionStorage.removeItem(key);
+    window.localStorage.removeItem(key);
+  },
+};
+
+export const setSessionPersistence = (rememberMe: boolean) => {
+  sessionPersistence = rememberMe ? 'persistent' : 'session';
+};
+
 // Import the supabase client like this:
 // import { supabase } from "@/integrations/supabase/client";
 
 export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
-    storage: localStorage,
+    storage: authStorage,
     persistSession: true,
     autoRefreshToken: true,
   }

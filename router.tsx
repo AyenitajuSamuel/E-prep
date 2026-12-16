@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { 
   createRouter, 
   createRoute, 
@@ -22,11 +22,17 @@ import AdminPage from './pages/AdminPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import AITutorPage from './pages/AITutorPage';
 import AppNavigation from './components/AppNavigation';
+import { useTheme } from './contexts/ThemeContext';
 
 const RoutedContent = () => {
   const pathname = useRouterState({ select: state => state.location.pathname });
   const { user, loading } = useAuth();
+  const { theme } = useTheme();
   const accessNoticeShownFor = useRef<string | null>(null);
+
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = pathname === '/' ? 'light' : theme;
+  }, [pathname, theme]);
 
   useEffect(() => {
     if (loading || !user || user.user_metadata?.onboarding_completed !== false || pathname === '/auth') return;
@@ -44,7 +50,7 @@ const RoutedContent = () => {
     }
 
     accessNoticeShownFor.current = user.id;
-    toast.info('Your three-day trial includes AI and PDF quizzes. Past questions are available with a plan for that exam.', { duration: 5000 });
+    toast.info('Your three-day trial includes AI-generated and PDF quizzes. AI Tutor and past questions require a paid exam plan.', { duration: 5000 });
   }, [loading, pathname, user]);
 
   return (

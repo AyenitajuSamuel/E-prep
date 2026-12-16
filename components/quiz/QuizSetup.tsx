@@ -29,6 +29,10 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
   const [isUploadingPdf, setIsUploadingPdf] = useState<boolean>(false);
   const [pdfExtractedText, setExtractedPdfText] = useState<string>(''); // New state to hold extracted PDF text
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [pdfMessage, setPdfMessage] = useState('');
+  const [pdfError, setPdfError] = useState('');
+  const [formError, setFormError] = useState('');
+  const [topicsError, setTopicsError] = useState('');
   const [pdfContentId, setPdfContentId] = useState<string | null>(null); // To store identifier for PDF content
   const quizId = uuidv4();
 
@@ -100,7 +104,7 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
       );
 
       if (subjectDetails) {
-        setAvailableYears(subjectDetails.years);
+        setAvailableYears([...subjectDetails.years].sort((left, right) => right - left));
         if (selectedYear && !subjectDetails.years.includes(parseInt(selectedYear))) {
           setSelectedYear('');
         }
@@ -122,9 +126,10 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
   };
 
   useEffect(() => {
-    const loadTopics = async () => {
-      setIsLoading(true);
-      try {
+      const loadTopics = async () => {
+        setIsLoading(true);
+        setTopicsError('');
+        try {
         const fetchedTopics = await fetchTopics();
         setTopics(fetchedTopics);
         if (fetchedTopics.length > 0) {
@@ -135,6 +140,7 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
         }
       } catch (error) {
         console.error("Failed to fetch topics:", error);
+        setTopicsError('Study topics are temporarily unavailable. Please try again later.');
       } finally {
         setIsLoading(false);
       }
@@ -145,10 +151,19 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
   const handlePdfUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.pdf')) {
+      setPdfError('Choose a PDF file to continue.');
+      setPdfMessage('');
+      return;
+    }
 
     setIsUploadingPdf(true);
     setUploadedFileName(file.name);
     setPdfContentId(null);
+    setExtractedPdfText('');
+    setPdfError('');
+    setPdfMessage('Uploading and preparing your PDF…');
+    setFormError('');
 
     try {
       const formData = new FormData();
@@ -159,35 +174,24 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
         body: formData,
       });
 
-      if (!uploadResponse.ok) {
-        const errorData = await uploadResponse.json();
-        throw new Error(errorData.message || 'PDF upload failed');
-      }
-
-      const uploadData = await uploadResponse.json();
-      const contentId = uploadData.contentId;
-      setPdfContentId(contentId);
-
-      alert('PDF uploaded successfully! Fetching extracted text...');
+      const uploadData = await uploadResponse.json().catch(() => null);
+      const contentId = uploadData?.contentId;
+      if (!uploadResponse.ok || typeof contentId !== 'string' || !contentId) throw new Error('upload');
 
       const textResponse = await fetch(`https://e-prep-server.onrender.com/api/get-pdf-content/${contentId}`);
-
-      if (!textResponse.ok) {
-        const errorData = await textResponse.json();
-        throw new Error(errorData.message || 'Failed to retrieve extracted text');
-      }
-
-      const textData = await textResponse.json();
-      console.log('Extracted text:', textData.pdfText);
-
+      const textData = await textResponse.json().catch(() => null);
+      if (!textResponse.ok || typeof textData?.pdfText !== 'string' || !textData.pdfText.trim()) throw new Error('extract');
       setExtractedPdfText(textData.pdfText);
-      alert('PDF text extracted successfully! You can now generate questions.');
+      setPdfContentId(contentId);
+      setPdfMessage('Your PDF is ready. Choose the number of questions, then start your quiz.');
 
-    } catch (error: any) {
-      console.error('Error uploading PDF:', error.message);
+    } catch (error) {
+      console.error('Could not prepare the uploaded PDF:', error);
       setUploadedFileName(null);
       setPdfContentId(null);
-      alert(`Failed to upload or process PDF: ${error.message}`);
+      setExtractedPdfText('');
+      setPdfMessage('');
+      setPdfError('We could not prepare this PDF. Check that it is readable and try again.');
     } finally {
       setIsUploadingPdf(false);
     }
@@ -197,7 +201,7 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
     e.preventDefault();
 
     if (!access) {
-      alert('Your study access could not be checked. Please try again.');
+      setFormError('We could not check your study access. Please refresh the page and try again.');
       return;
     }
     if (!access.membership.active || (mode !== QuizMode.PAST_QUESTIONS && !hasOtherFeatureAccess)) {
@@ -207,7 +211,7 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
 
     if (mode === QuizMode.PAST_QUESTIONS) {
       if (!selectedExamType || !selectedSubject || !selectedYear || !numQuestions) {
-        alert('Please select an exam type, subject, year, and number of questions.');
+        setFormError('Choose an exam, subject, year, and number of questions to continue.');
         return;
       }
       const examId = normalizeExamType(selectedExamType);
@@ -218,16 +222,18 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
       onStartQuiz({ id: quizId, selectedExamType, selectedSubject, selectedYear, mode, numQuestions });
     } else if (mode === QuizMode.AI_GENERATED) {
       if (!selectedTopic || !numQuestions) {
-        alert('Please select a topic and number of questions.');
+        setFormError('Choose a topic and number of questions to continue.');
         return;
       }
       const topic = topics.find(t => t.id === selectedTopic);
       if (topic) {
         onStartQuiz({ id: quizId, mode, topic, numQuestions });
+      } else {
+        setFormError('Choose a study topic to continue.');
       }
     } else if (mode === QuizMode.PDF_UPLOAD) {
       if (!pdfContentId || !numQuestions) {
-        alert('Please upload a PDF and select the number of questions.');
+        setFormError('Upload a PDF and choose the number of questions to continue.');
         return;
       }
 
@@ -246,10 +252,13 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
       disabled={disabled}
       onClick={() => {
         setMode(value);
+        setFormError('');
         // Reset PDF state when switching modes
         if (value !== QuizMode.PDF_UPLOAD) {
           setUploadedFileName(null);
           setPdfContentId(null);
+          setPdfMessage('');
+          setPdfError('');
         }
       }}
       aria-pressed={mode === value}
@@ -274,7 +283,7 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
 
                 {!billingLoading && access?.membership.trialActive && (
                   <div className="mb-4 rounded-xl border border-[#EAF2FC] bg-[#EAF2FC] p-3 text-[16px] leading-5 text-[#574F65]">
-                    Your three-day trial is available until {new Date(access.membership.trialEndsAt!).toLocaleString()}. AI and PDF quizzes are included; past questions need an active plan for that exam.
+                    Your three-day trial is available until {new Date(access.membership.trialEndsAt!).toLocaleString()}. AI and PDF quizzes are included; AI Tutor and past questions need a paid exam plan.
                   </div>
                 )}
                 {!billingLoading && access && !access.membership.active && (
@@ -283,6 +292,7 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
                     <a href="/subscription" className="ml-2 font-semibold underline">See plans</a>
                   </div>
                 )}
+                {!billingLoading && !access && <p role="alert" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[15px] text-amber-900">We could not check your study access. Refresh the page and try again.</p>}
 
                 <form onSubmit={handleSubmit} className="space-y-4">
                   <div>
@@ -379,8 +389,11 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
                           ))}
                         </select>
                       )}
-                      {!isLoading && topics.length === 0 && (
-                        <p className="mt-2 text-base text-red-600">No topics available. Please check your API connection.</p>
+                      {!isLoading && topicsError && (
+                        <p className="mt-2 text-base text-red-600" role="alert">{topicsError}</p>
+                      )}
+                      {!isLoading && !topicsError && topics.length === 0 && (
+                        <p className="mt-2 text-base text-slate-600">No study topics are available right now.</p>
                       )}
                     </div>
                   )}
@@ -396,13 +409,9 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
                         disabled={isUploadingPdf}
                         className="w-full p-3 bg-white text-slate-700 border border-slate-200 rounded-lg focus:ring-2 focus:ring-[#EAF2FC] focus:border-[#2E69BF] outline-none file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-base file:font-semibold file:bg-[#2E69BF] file:text-white hover:file:bg-[#1E4E90]"
                       />
-                      {isUploadingPdf && <p className="mt-2 text-base text-gray-500">Uploading "{uploadedFileName}"...</p>}
-                      {!isUploadingPdf && uploadedFileName && pdfContentId && (
-                        <p className="mt-2 text-base text-green-600">Successfully uploaded: "{uploadedFileName}". Ready to generate questions!</p>
-                      )}
-                      {!isUploadingPdf && uploadedFileName && !pdfContentId && (
-                        <p className="mt-2 text-base text-red-600">Failed to process PDF: "{uploadedFileName}".</p>
-                      )}
+                      {isUploadingPdf && <p className="mt-2 text-base text-slate-600" role="status">Preparing “{uploadedFileName}”…</p>}
+                      {!isUploadingPdf && pdfMessage && <p className="mt-2 text-base text-emerald-700" role="status">{pdfMessage}</p>}
+                      {pdfError && <p className="mt-2 text-base text-red-600" role="alert">{pdfError}</p>}
                     </div>
                   )}
 
@@ -420,6 +429,8 @@ const QuizSetup: React.FC<QuizSetupProps> = ({ onStartQuiz }) => {
                       className="w-full h-2 bg-gray-400 rounded-lg appearance-none cursor-pointer accent-[#2E69BF]"
                     />
                   </div>
+
+                  {formError && <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-[15px] text-amber-900">{formError}</p>}
 
                   <Button
                     type="submit"

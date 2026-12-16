@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { validReference } from './core.mjs';
-import { json, serverError } from './http.mjs';
+import { json, readLimitedText, RequestBodyTooLargeError, serverError } from './http.mjs';
 import { confirmOrder } from './store.mjs';
 
 function equalHex(expected, received) {
@@ -52,8 +52,7 @@ export function validOpaySignature(body) {
 
 export async function processWebhook(provider, request) {
   try {
-    const raw = await request.text();
-    if (raw.length > 65_536) return json({ error: 'Payload too large' }, 413);
+    const raw = await readLimitedText(request, 65_536);
     let body;
     try { body = JSON.parse(raw); } catch { return json({ error: 'Invalid payload' }, 400); }
 
@@ -72,6 +71,7 @@ export async function processWebhook(provider, request) {
     if (result.status === 'mismatch') return json({ error: 'Payment did not match order' }, 409);
     return json({ received: true });
   } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) return json({ error: 'Payload too large' }, 413);
     return serverError(error);
   }
 }

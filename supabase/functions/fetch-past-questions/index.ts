@@ -23,14 +23,21 @@ Deno.serve(async (request) => {
   if (!entitlement) return json({ error: "Subscribe to this exam to unlock its past questions.", code: "EXAM_ACCESS_REQUIRED", examType }, 403);
 
   const apiToken = Deno.env.get("PAST_QUESTIONS_API_TOKEN");
-  if (!apiToken) return json({ error: "Past-question service is not configured." }, 503);
+  if (!apiToken) return json({ error: "Past questions are temporarily unavailable. Please try again later." }, 503);
   const upstreamExamType = examType === "jamb" ? "utme" : examType.replaceAll("_", "-");
   const url = new URL("https://past-questions-api.onrender.com/api/questions");
   url.searchParams.set("examYear", year);
   url.searchParams.set("examType", upstreamExamType);
   url.searchParams.set("subject", subject);
 
-  const upstream = await fetch(url, { headers: { Accept: "application/json", Authorization: `Bearer ${apiToken}` } });
-  const payload = await upstream.json().catch(() => null);
-  return json(payload ?? { error: "Past-question service returned an invalid response." }, upstream.status);
+  try {
+    const upstream = await fetch(url, { headers: { Accept: "application/json", Authorization: `Bearer ${apiToken}` } });
+    if (!upstream.ok) return json({ error: "Past questions are temporarily unavailable. Please try again later." }, 502);
+    const payload = await upstream.json().catch(() => null);
+    return payload
+      ? json(payload)
+      : json({ error: "Past questions are temporarily unavailable. Please try again later." }, 502);
+  } catch {
+    return json({ error: "Past questions are temporarily unavailable. Please try again later." }, 502);
+  }
 });
