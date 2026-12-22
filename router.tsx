@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, type ComponentType } from 'react';
 import { 
   createRouter, 
   createRoute, 
@@ -7,22 +7,31 @@ import {
   redirect 
 } from '@tanstack/react-router'
 import { useRouterState } from '@tanstack/react-router'
-import AuthPage from './pages/LoginPage';
-import DashboardPage from './pages/DashboardPage';
-import QuizFlowPage from './pages/QuizFlowPage';
-import SettingsPage from './pages/SettingsPage';
-import LandingPage from './pages/LandingPage';
-import SubscriptionPage from './pages/SubscriptionPage';
-import PaymentCallbackPage from './pages/PaymentCallbackPage';
-import PaymentDetailsPage from './pages/PaymentDetailsPage';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { toast, Toaster } from 'sonner';
 import { ProtectedRoute } from './components/protectedRoute';
-import AdminPage from './pages/AdminPage';
-import ResetPasswordPage from './pages/ResetPasswordPage';
-import AITutorPage from './pages/AITutorPage';
 import AppNavigation from './components/AppNavigation';
 import { useTheme } from './contexts/ThemeContext';
+
+const AuthPage = lazy(() => import('./pages/LoginPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const QuizFlowPage = lazy(() => import('./pages/QuizFlowPage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const LandingPage = lazy(() => import('./pages/LandingPage'));
+const SubscriptionPage = lazy(() => import('./pages/SubscriptionPage'));
+const PaymentCallbackPage = lazy(() => import('./pages/PaymentCallbackPage'));
+const PaymentDetailsPage = lazy(() => import('./pages/PaymentDetailsPage'));
+const AdminPage = lazy(() => import('./pages/AdminPage'));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
+const AITutorPage = lazy(() => import('./pages/AITutorPage'));
+
+const withRouteLoading = (Page: ComponentType) => function LazyRoutePage() {
+  return (
+    <Suspense fallback={<main className="route-loading-shell"><p role="status">Loading your study space…</p></main>}>
+      <Page />
+    </Suspense>
+  );
+};
 
 const RoutedContent = () => {
   const pathname = useRouterState({ select: state => state.location.pathname });
@@ -95,13 +104,13 @@ const protectedRoute = createRoute({
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
-  component: LandingPage,
+  component: withRouteLoading(LandingPage),
 });
 
 const dashboardRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: '/dashboard',
-  component: DashboardPage,
+  component: withRouteLoading(DashboardPage),
 });
 
 export const quizRoute = createRoute({
@@ -110,25 +119,25 @@ export const quizRoute = createRoute({
   validateSearch: (search) => ({
     quizId: typeof search.quizId === 'string' ? search.quizId : undefined,
   }),
-  component: QuizFlowPage,
+  component: withRouteLoading(QuizFlowPage),
 });
 
 const settingsRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: '/settings',
-  component: SettingsPage,
+  component: withRouteLoading(SettingsPage),
 });
 
 const aiTutorRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: '/ai-tutor',
-  component: AITutorPage,
+  component: withRouteLoading(AITutorPage),
 });
 
 const adminRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: '/uzorisadmin',
-  component: AdminPage,
+  component: withRouteLoading(AdminPage),
 });
 
 const authRoute = createRoute({
@@ -137,19 +146,19 @@ const authRoute = createRoute({
   validateSearch: (search) => ({
     redirect: typeof search.redirect === 'string' ? search.redirect : undefined,
   }),
-  component: AuthPage,
+  component: withRouteLoading(AuthPage),
 });
 
 const resetPasswordRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/reset-password',
-  component: ResetPasswordPage,
+  component: withRouteLoading(ResetPasswordPage),
 });
 
 const subscriptionRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/subscription',
-  component: SubscriptionPage,
+  component: withRouteLoading(SubscriptionPage),
 });
 
 const paymentDetailsRoute = createRoute({
@@ -159,13 +168,13 @@ const paymentDetailsRoute = createRoute({
     plan: typeof search.plan === 'string' ? search.plan : undefined,
     period: typeof search.period === 'string' ? search.period : undefined,
   }),
-  component: PaymentDetailsPage,
+  component: withRouteLoading(PaymentDetailsPage),
 });
 
 const paymentCallbackRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/payment/callback',
-  component: PaymentCallbackPage,
+  component: withRouteLoading(PaymentCallbackPage),
 });
 
 // 5. Build route tree
