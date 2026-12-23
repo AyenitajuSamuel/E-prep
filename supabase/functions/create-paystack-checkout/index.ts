@@ -24,13 +24,13 @@ Deno.serve(async (request) => {
     return json({ error: "Checkout is temporarily unavailable. Please try again later." }, 503);
   }
 
-  let body: { examType?: unknown; billingPeriod?: unknown };
+  let body: { examType?: unknown; billingPeriod?: unknown; plan?: unknown; period?: unknown };
   const rawBody = await readBodyLimited(request, 16_384);
   if (!rawBody) return json({ error: "Request is too large." }, 413);
   try { body = JSON.parse(new TextDecoder().decode(rawBody)); } catch { return json({ error: "Invalid request." }, 400); }
 
-  const examType = normalizePlanType(body.examType);
-  const billingPeriod = body.billingPeriod;
+  const examType = normalizePlanType(body?.examType ?? body?.plan);
+  const billingPeriod = body?.billingPeriod ?? body?.period;
   if (!examType || !isBillingPeriod(billingPeriod)) {
     return json({ error: "Choose a supported plan and billing period." }, 400);
   }
@@ -47,7 +47,7 @@ Deno.serve(async (request) => {
     return json({ error: "Checkout is temporarily unavailable. Please try again shortly." }, 503);
   }
 
-  const reference = `iwp_${crypto.randomUUID().replaceAll("-", "")}`;
+  const reference = `iwp-${crypto.randomUUID().replaceAll("-", "")}`;
   const amount = PRICE_KOBO[examType][billingPeriod];
   const db = adminClient();
   const { error: insertError } = await db.from("payments").insert({
@@ -73,11 +73,20 @@ Deno.serve(async (request) => {
       callback_url: `${appUrl.replace(/\/$/, "")}/payment/callback`,
       metadata: { user_id: user.id, exam_type: examType, billing_period: billingPeriod },
     }),
-  });
+  }).catch(() => null);
+  if (!response) {
+    // The provider may have accepted the request before the connection failed.
+    console.error("Paystack initialization unavailable", { reference });
+    return json({ error: "Could not reach Paystack. Please try again later." }, 502);
+  }
   const result = await response.json().catch(() => null);
   if (!response.ok || !result?.status || !result?.data?.authorization_url) {
-    await db.from("payments").update({ status: "failed" }).eq("reference", reference);
-    console.error("Paystack checkout initialization failed", result?.message ?? response.status);
+    await db.from("payments").update({ status: "failed" }).eq("reference", reference).eq("status", "pending");
+    console.error("Paystack checkout initialization failed", {
+      reference,
+      status: response.status,
+      code: typeof result?.code === "string" && /^[a-z0-9_-]{1,64}$/i.test(result.code) ? result.code : "unknown",
+    });
     return json({ error: "Paystack could not start checkout. Please try again." }, 502);
   }
 

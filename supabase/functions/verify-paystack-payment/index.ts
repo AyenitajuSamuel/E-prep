@@ -22,7 +22,7 @@ Deno.serve(async (request) => {
   const rawBody = await readBodyLimited(request, 16_384);
   if (!rawBody) return json({ error: "Request is too large." }, 413);
   try { reference = String(JSON.parse(new TextDecoder().decode(rawBody)).reference ?? ""); } catch { return json({ error: "Invalid request." }, 400); }
-  if (!/^iwp_[a-f0-9]{32}$/.test(reference)) return json({ error: "Invalid payment reference." }, 400);
+  if (!/^iwp[-_][a-f0-9]{32}$/.test(reference)) return json({ error: "Invalid payment reference." }, 400);
 
   try {
     if (!await claimPaymentAction(user.id, "verify", 20, 600)) {
@@ -48,8 +48,11 @@ Deno.serve(async (request) => {
   });
   const result = await response.json().catch(() => null);
   const transaction = result?.data;
-  if (!response.ok || !result?.status || transaction?.status !== "success") {
-    return json({ success: false, status: transaction?.status ?? "pending" });
+  if (!response.ok || !result?.status || !transaction?.status) {
+    return json({ error: "Payment verification is unavailable. Check again before paying again." }, 502);
+  }
+  if (transaction.status !== "success") {
+    return json({ success: false, status: transaction.status });
   }
   if (transaction.reference !== reference || transaction.amount !== payment.amount_kobo || transaction.currency !== payment.currency) {
     console.error("Paystack verification mismatch", reference);

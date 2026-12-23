@@ -29,10 +29,10 @@ const PaymentCallbackPage = () => {
           setMessage(result.error ?? 'Payment was not completed. You can try again from the plans page.');
         }
       })
-      .catch(() => {
+      .catch((error) => {
         if (!active) return;
-        setStatus('pending');
-        setMessage('We could not confirm the payment yet. If you paid, wait a moment and check your access again.');
+        setStatus('error');
+        setMessage(error instanceof Error ? error.message : 'We could not confirm payment. Check your access before paying again.');
       });
 
     return () => { active = false; };

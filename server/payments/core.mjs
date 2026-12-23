@@ -52,7 +52,7 @@ export function accessFromDates(createdAt, paidUntil, now = Date.now(), trialEli
 }
 
 export function validReference(value) {
-  return typeof value === 'string' && /^iwp_[a-f0-9]{32}$/.test(value);
+  return typeof value === 'string' && /^iwp[-_][a-f0-9]{32}$/.test(value);
 }
 
 export function paymentMatchesOrder(order, payment) {

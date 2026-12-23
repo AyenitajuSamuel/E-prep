@@ -79,7 +79,7 @@ export async function currentMembership(userOrId) {
 
 export async function createOrder(user, provider, plan) {
   const order = {
-    reference: `iwp_${randomUUID().replaceAll('-', '')}`,
+    reference: `iwp${provider === 'paystack' ? '-' : '_'}${randomUUID().replaceAll('-', '')}`,
     user_id: user.id,
     email: user.email,
     provider,
