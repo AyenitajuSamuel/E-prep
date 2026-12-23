@@ -32,12 +32,13 @@ Scores are a source and visual review, not automated Lighthouse or accessibility
 - Self-hosted DM Sans as a variable WOFF2 and Kodchasan at the used bold weight, with Latin and Latin Extended subsets. Added local font preloads and retained the fonts' SIL Open Font License notices.
 - Removed the standalone carousel HTML page and the six carousel PNGs at the user's request.
 - Added a meta description to the main HTML page.
+- Updated `/api/quiz/ai` to use `gemini-3.5-flash-lite` for tutor and quiz generation after production logs showed the configured `gemini-2.5-flash` model was unavailable to this project.
 
 ## Remaining findings and recommended work
 
 ### Deployment note: AI Tutor credential
 
-The AI Tutor endpoint at `/api/quiz/ai` reads `GEMINI_API_KEY` from the server environment. The current Vercel serverless route does not read Supabase project secrets. To rotate production access, update `GEMINI_API_KEY` in the Vercel project's Production environment and redeploy. The active production key was not inspected or validated during this audit.
+The AI Tutor endpoint at `/api/quiz/ai` reads `GEMINI_API_KEY` from Vercel's server environment; it does not read Supabase project secrets. Production runtime logs confirmed the key reached Gemini, but Gemini rejected the old `gemini-2.5-flash` model with a 404. The route now uses `gemini-3.5-flash-lite`, Google's [documented replacement](https://ai.google.dev/gemini-api/docs/deprecations#gemini-2.5-flash-models). Deploy this code change before expecting the production tutor to recover.
 
 ### 1. Reduce shared app-shell JavaScript — high impact
 

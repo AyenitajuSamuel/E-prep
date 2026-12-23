@@ -43,7 +43,7 @@ async function generate(prompt, schema) {
   if (!key) throw new Error('GEMINI_API_KEY is not configured');
   const ai = new GoogleGenAI({ apiKey: key });
   const response = await ai.models.generateContent({
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     contents: prompt,
     config: { responseMimeType: 'application/json', responseSchema: schema },
   });
@@ -58,7 +58,7 @@ async function generateTutorResponse(conversation) {
     `${role === 'user' ? 'Student' : 'Tutor'}: ${content}`
   ).join('\n\n');
   const response = await ai.models.generateContent({
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     contents: `You are the iWanPass AI tutor, a patient and encouraging exam-preparation tutor. Help secondary-school students understand concepts clearly, show reasoning in small steps, and use examples when helpful. Keep answers focused and readable. If a question is ambiguous, ask one short clarifying question. Never invent exam facts or claim certainty when unsure.\n\nConversation so far:\n${recentConversation}\n\nTutor:`,
   });
   return response.text?.trim();
