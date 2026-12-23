@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 export const examOptions = [
   { id: 'common-entrance', label: 'Common Entrance', logo: 'neco', logoAlt: 'NECO emblem' },
   { id: 'jamb', label: 'JAMB', logo: 'jamb', logoAlt: 'JAMB emblem' },
@@ -14,15 +16,40 @@ type ExamLogoProps = {
   className?: string;
 };
 
-// Official marks hosted on the respective examination bodies' portals.
+// Local copies keep exam marks available even if their source sites change.
 const officialExamMarks = {
-  jamb: 'https://centres.jamb.gov.ng/assets/images/icon/jamblogo.png',
-  waec: 'https://waecinternational.org/timetable/images/logo.png',
-  neco: 'https://ssceexternal.neco.gov.ng/assets/neco-logo.df6f9256.png',
+  jamb: '/exam-logos/jamb.webp',
+  waec: '/exam-logos/waec.webp',
+  neco: '/exam-logos/neco.webp',
 } as const;
 
-const ExamLogo = ({ exam, className = '' }: ExamLogoProps) => (
-  exam.logo && <span className={`exam-logo ${className}`}><img src={officialExamMarks[exam.logo]} alt={exam.logoAlt ?? ''} loading="lazy" decoding="async" /></span>
-);
+type ExamMarkProps = {
+  alt: string;
+  label: string;
+  src: string;
+  className?: string;
+};
+
+export const ExamMark = ({ alt, label, src, className = '' }: ExamMarkProps) => {
+  const [imageFailed, setImageFailed] = useState(false);
+
+  return imageFailed
+    ? <span className={`exam-mark-fallback ${className}`} role="img" aria-label={alt}>{label}</span>
+    : <img className={className} src={src} alt={alt} loading="lazy" decoding="async" onError={() => setImageFailed(true)} />;
+};
+
+const ExamLogo = ({ exam, className = '' }: ExamLogoProps) => {
+  if (!exam.logo) return null;
+
+  return (
+    <span className={`exam-logo ${className}`}>
+      <ExamMark
+        src={officialExamMarks[exam.logo]}
+        alt={exam.logoAlt ?? `${exam.label} logo`}
+        label={exam.logo.toUpperCase()}
+      />
+    </span>
+  );
+};
 
 export default ExamLogo;

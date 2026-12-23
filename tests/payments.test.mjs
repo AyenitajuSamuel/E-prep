@@ -45,11 +45,11 @@ test('only verified matching amounts, currencies and references can activate acc
 });
 
 test('payment endpoints require an authenticated user before reading or creating orders', async () => {
-  const start = await checkout(new Request('https://app.iwanpass.com/api/payments/checkout', {
+  const start = await checkout(new Request('https://iwanpass.com/api/payments/checkout', {
     method: 'POST', body: JSON.stringify({ provider: 'paystack' }),
   }));
   assert.equal(start.status, 401);
-  const check = await status(new Request('https://app.iwanpass.com/api/payments/status'));
+  const check = await status(new Request('https://iwanpass.com/api/payments/status'));
   assert.equal(check.status, 401);
 });
 
@@ -71,7 +71,7 @@ test('creates checkout links for each provider with the server price', async () 
   };
   try {
     for (const provider of ['paystack', 'flutterwave', 'opay']) {
-      const checkout = await createGatewayCheckout({ ...order, provider }, 'https://app.iwanpass.com');
+      const checkout = await createGatewayCheckout({ ...order, provider }, 'https://iwanpass.com');
       assert.ok(checkout.startsWith('https://'));
     }
     assert.equal(calls[0].body.amount, 620_000);

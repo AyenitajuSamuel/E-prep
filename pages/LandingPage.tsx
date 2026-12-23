@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import { motion, MotionConfig } from 'framer-motion';
 import SiteHeader from '@/components/SiteHeader';
 import BrandLogo from '@/components/BrandLogo';
+import { ExamMark } from '@/components/ExamLogo';
 import FunctionsOutlinedIcon from '@mui/icons-material/FunctionsOutlined';
 import TranslateOutlinedIcon from '@mui/icons-material/TranslateOutlined';
 import BiotechOutlinedIcon from '@mui/icons-material/BiotechOutlined';
@@ -28,14 +29,17 @@ const steps = [
 
 // Official examination marks, shown in the muted treatment from the supplied reference.
 const featuredExams = [
-  { label: 'WAEC', logo: 'https://waecinternational.org/timetable/images/logo.png' },
-  { label: 'NECO', logo: 'https://ssceexternal.neco.gov.ng/assets/neco-logo.df6f9256.png' },
-  { label: 'JAMB', logo: 'https://centres.jamb.gov.ng/assets/images/icon/jamblogo.png' },
+  { label: 'WAEC', logo: '/exam-logos/waec.webp' },
+  { label: 'NECO', logo: '/exam-logos/neco.webp' },
+  { label: 'JAMB', logo: '/exam-logos/jamb.webp' },
+  { label: 'NABTEB', logo: '/exam-logos/nabteb.webp' },
+  { label: 'IELTS', logo: '/exam-logos/ielts.svg' },
+  { label: 'TOEFL', logo: '/exam-logos/toefl.webp' },
 ];
 
 const landingPhotos = {
-  examRoom: 'https://images.pexels.com/photos/16334494/pexels-photo-16334494.jpeg?auto=compress&cs=tinysrgb&w=1600',
-  studentWriting: 'https://images.pexels.com/photos/8423103/pexels-photo-8423103.jpeg?auto=compress&cs=tinysrgb&w=1200',
+  examRoom: '/hero-student.avif',
+  studentsTakingExam: '/nigerian-students-classroom.webp',
 };
 
 const revealList = {
@@ -82,7 +86,7 @@ const LandingPage = () => (
 
           <figure className="learning-hero-art">
             <span className="learning-hero-photo">
-              <img src={landingPhotos.examRoom} alt="A Black schoolgirl in uniform writes at her desk beside a stack of schoolbooks." fetchPriority="high" decoding="async" referrerPolicy="no-referrer" />
+              <img src={landingPhotos.examRoom} alt="A Black schoolgirl in uniform writes at her desk beside a stack of schoolbooks." fetchPriority="high" loading="eager" decoding="async" />
             </span>
             <span className="learning-photo-spark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3Z" /></svg></span>
           </figure>
@@ -102,7 +106,7 @@ const LandingPage = () => (
           >
             {featuredExams.map(exam => (
               <motion.div className="learning-exam-item" variants={revealItem} key={exam.label}>
-                <img src={exam.logo} alt={`${exam.label} logo`} loading="lazy" decoding="async" />
+                <ExamMark src={exam.logo} alt={`${exam.label} logo`} label={exam.label} />
               </motion.div>
             ))}
           </motion.div>
@@ -177,7 +181,7 @@ const LandingPage = () => (
 
       <section className="learning-together" aria-labelledby="together-title">
         <div className="learning-section-inner learning-together-inner">
-          <div className="learning-together-art"><img src={landingPhotos.studentWriting} alt="A student in a mustard sweater writes in a notebook in a bright classroom." loading="lazy" decoding="async" referrerPolicy="no-referrer" /></div>
+          <div className="learning-together-art"><img src={landingPhotos.studentsTakingExam} alt="Students in uniform studying and writing together at classroom desks." loading="lazy" decoding="async" /></div>
           <div className="learning-together-copy">
             <h2 id="together-title" className="learning-display learning-section-title">Make room for steady progress.</h2>
             <p>Review your scores, revisit a tricky topic, or ask the AI tutor to explain it another way. Small steps are still progress.</p>
@@ -211,8 +215,6 @@ const LandingPage = () => (
 
       <footer className="learning-footer">
         <BrandLogo className="h-10 w-[170px]" />
-        <span>Made for your next step. © {new Date().getFullYear()} iWanPass <span aria-hidden="true">·</span> Illustrations by <a className="learning-illustration-credit" href="https://storyset.com/" target="_blank" rel="noreferrer">Storyset</a> <span aria-hidden="true">·</span> Photos: <a className="learning-illustration-credit" href="https://www.pexels.com/photo/photo-of-a-schoolgirl-writing-in-a-classroom-16334494/" target="_blank" rel="noreferrer">DIALO Photography</a> and <a className="learning-illustration-credit" href="https://www.pexels.com/photo/girl-in-knitted-sweater-writing-on-her-notebook-8423103/" target="_blank" rel="noreferrer">Pavel Danilyuk</a> via Pexels</span>
-        <Link to="/auth">Sign in</Link>
       </footer>
     </div>
   </main>

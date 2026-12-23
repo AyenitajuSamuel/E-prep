@@ -9,7 +9,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test tests/auth.test.mjs tests/payments.test.mjs tests/quiz-access.test.mjs && vitest run --cache false",
-    "test:ui": "vitest run --cache false"
+    "test:ui": "vitest run --cache false",
+    "test:e2e": "vitest run --cache false tests/user-journey.test.jsx"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
@@ -41,6 +42,7 @@
     "@vitejs/plugin-react": "^5.0.0",
     "jsdom": "^31.0.1",
     "supabase": "^3.4.0",
+    "tailwindcss": "^3.4.19",
     "typescript": "~5.8.2",
     "vite": "^6.2.0",
     "vitest": "^5.1.1"

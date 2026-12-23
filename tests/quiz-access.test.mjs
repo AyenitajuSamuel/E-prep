@@ -33,7 +33,7 @@ test('trial subject is fixed per exam while paid access can switch subjects', ()
 });
 
 test('past question endpoint rejects unauthenticated requests', async () => {
-  const response = await pastQuestions(new Request('https://app.iwanpass.com/api/quiz/past', {
+  const response = await pastQuestions(new Request('https://iwanpass.com/api/quiz/past', {
     method: 'POST', body: JSON.stringify({ examType: 'WAEC', subject: 'Mathematics', year: 2024 }),
   }));
   assert.equal(response.status, 401);
