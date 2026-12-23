@@ -27,13 +27,17 @@ Scores are a source and visual review, not automated Lighthouse or accessibility
 - Removed the Tailwind CDN runtime from the main page and added a local Tailwind/PostCSS build setup. This avoids a third-party script and ships only the CSS used by the app. The generated stylesheet is about 19.7 KB gzip.
 - Changed route pages to lazy-loaded chunks. The production build now emits separate chunks for the landing, dashboard, quiz and tutor pages.
 - Saved the landing hero image locally as AVIF and the classroom image as WebP. The classroom image was reduced from about 1.41 MB to about 65 KB. The hero is eager/high priority; below-the-fold media is lazy-loaded.
-- Converted the WAEC, NECO, JAMB, TOEFL and NABTEB marks to local WebP and switched the favicon to the existing SVG. Original image files are retained under `assets/source/`, outside the public web root.
+- Converted the WAEC, NECO, JAMB, TOEFL and NABTEB marks to local WebP. Restored the favicon PNG served by the last production deployment before PR #19 was merged, and retained its deployed cache-busting URL.
 - Moved an unreferenced 41 MB test video out of `public/`, so it is no longer included in production output.
 - Self-hosted DM Sans as a variable WOFF2 and Kodchasan at the used bold weight, with Latin and Latin Extended subsets. Added local font preloads and retained the fonts' SIL Open Font License notices.
 - Removed the standalone carousel HTML page and the six carousel PNGs at the user's request.
 - Added a meta description to the main HTML page.
 
 ## Remaining findings and recommended work
+
+### Deployment note: AI Tutor credential
+
+The AI Tutor endpoint at `/api/quiz/ai` reads `GEMINI_API_KEY` from the server environment. The current Vercel serverless route does not read Supabase project secrets. To rotate production access, update `GEMINI_API_KEY` in the Vercel project's Production environment and redeploy. The active production key was not inspected or validated during this audit.
 
 ### 1. Reduce shared app-shell JavaScript — high impact
 
